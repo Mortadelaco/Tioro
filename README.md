@@ -114,4 +114,6 @@ Conecta un dispositivo Android (API 24+ / Android 7.0 o superior) o inicia un em
 [ ] Icono oficial de lanzamiento (Adaptive Launcher Icon) y Splash Screen oscura
 
 📄 Licencia
-Proyecto personal de código abierto. Siéntete libre de explorar la arquitectura o adaptarla a tu propio flujo de trabajo.
+Copyright (c) 2026 Mortadelaco. Todos los derechos reservados / All rights reserved.
+
+Este código fuente y todos los recursos asociados (diseños, arquitectura, algoritmos y textos) son propiedad exclusiva de su autor. Queda estrictamente prohibida su copia, modificación, distribución, sublicencia, ingeniería inversa o uso comercial, total o parcial, sin autorización previa y por escrito del titular.
