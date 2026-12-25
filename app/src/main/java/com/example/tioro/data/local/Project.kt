@@ -11,5 +11,7 @@ data class WorkBlockObjective(
     val blockTitle: String,    // Nombre o título del bloque de trabajo
     val objectiveName: String, // Texto del objetivo mayoritario
     val isCompleted: Boolean = false,
-    val completedDate: String? = null // "YYYY-MM-DD" de cuando se completó
+    val completedDate: String? = null, // "YYYY-MM-DD" de cuando se completó
+    val createdAt: String, // "YYYY-MM-DD" de cuando se creó la tarea
+    val isClosed: Boolean = false // Permite múltiples bloques por semana
 )

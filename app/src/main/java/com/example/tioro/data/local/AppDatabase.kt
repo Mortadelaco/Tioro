@@ -5,7 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [DailyRecord::class, ActivityLog::class, ActivityTemplate::class, WorkBlockObjective::class], version = 10, exportSchema = false)
+@Database(entities = [DailyRecord::class, ActivityLog::class, ActivityTemplate::class, WorkBlockObjective::class], version = 11, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun dailyRecordDao(): DailyRecordDao
@@ -22,7 +22,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "tioro_database"
                 )
-                .fallbackToDestructiveMigration(dropAllTables = false)
+                .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
                 
                 INSTANCE = instance

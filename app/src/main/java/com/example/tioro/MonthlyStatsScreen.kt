@@ -39,13 +39,21 @@ import androidx.navigation.NavController
 @Composable
 fun MonthlyStatsScreen(
     navController: NavController,
-    viewModel: InquiViewModel
+    viewModel: InquiViewModel,
+    selectedYear: Int,
+    selectedMonth: Int
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    
+    LaunchedEffect(selectedYear, selectedMonth) {
+        viewModel.loadMonthlyStats(selectedYear, selectedMonth)
+    }
 
     MonthlyStatsContent(
         navController = navController,
         uiState = uiState,
+        selectedYear = selectedYear,
+        selectedMonth = selectedMonth,
         onNavigateBack = { navController.popBackStack() },
         onNavigateToYearly = { navController.navigate("yearly_stats") }
     )
@@ -56,6 +64,8 @@ fun MonthlyStatsScreen(
 fun MonthlyStatsContent(
     navController: NavController,
     uiState: InquiUiState,
+    selectedYear: Int,
+    selectedMonth: Int,
     onNavigateBack: () -> Unit,
     onNavigateToYearly: () -> Unit
 ) {
@@ -79,12 +89,22 @@ fun MonthlyStatsContent(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = stringResource(R.string.stats_monthly_title),
-                        color = Color.White,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Column {
+                        Text(
+                            text = stringResource(R.string.stats_monthly_title),
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        val monthName = java.time.Month.of(selectedMonth)
+                            .getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
+                            .replaceFirstChar { it.uppercase() }
+                        Text(
+                            text = "$monthName $selectedYear",
+                            color = InquiGold,
+                            fontSize = 14.sp
+                        )
+                    }
                 },
                 navigationIcon = {
                     Box(
@@ -123,7 +143,7 @@ fun MonthlyStatsContent(
 
             MonthlyChartSection(monthlyActivityPoints)
             
-            MonthlyRadialProgressSection(percentage = percentageInt)
+            MonthlyRadialProgressSection(percentage = percentageInt, isUnlocked = uiState.isMonthlyMedalUnlocked)
             
             LinearProgressBarsSection(
                 effortPct = effortPct,
@@ -222,13 +242,8 @@ fun MonthlyChartSection(activityPoints: List<Float>) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                val weeks = listOf(
-                    stringResource(R.string.medal_week_prefix, 1),
-                    stringResource(R.string.medal_week_prefix, 2),
-                    stringResource(R.string.medal_week_prefix, 3),
-                    stringResource(R.string.medal_week_prefix, 4)
-                )
-                weeks.forEach { week ->
+                val weekLabels = List(activityPoints.size) { i -> "Sem ${i + 1}" }
+                weekLabels.forEach { week ->
                     Text(
                         text = week,
                         color = InquiTextMuted,
@@ -242,10 +257,11 @@ fun MonthlyChartSection(activityPoints: List<Float>) {
 }
 
 @Composable
-fun MonthlyRadialProgressSection(percentage: Int) {
+fun MonthlyRadialProgressSection(percentage: Int, isUnlocked: Boolean) {
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = InquiSurface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (isUnlocked) InquiGold else Color(0xFF2A2A2A)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -302,12 +318,21 @@ fun MonthlyRadialProgressSection(percentage: Int) {
                     fontStyle = FontStyle.Italic
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.monthly_radial_sub),
-                    color = InquiTextMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = if (isUnlocked) Icons.Default.EmojiEvents else Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = if (isUnlocked) InquiGold else InquiTextMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isUnlocked) stringResource(R.string.monthly_medal_earned) else stringResource(R.string.monthly_medal_locked),
+                        color = if (isUnlocked) InquiGold else InquiTextMuted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }
@@ -315,8 +340,6 @@ fun MonthlyRadialProgressSection(percentage: Int) {
 
 @Composable
 fun MedalsSection(medals: List<Boolean>) {
-    val safeMedals = if (medals.size >= 5) medals else List(5) { false }
-
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         SectionTitle(title = stringResource(R.string.section_weekly_medals))
         
@@ -324,11 +347,9 @@ fun MedalsSection(medals: List<Boolean>) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            MedalItem(week = stringResource(R.string.medal_week_prefix, 1), earned = safeMedals[0])
-            MedalItem(week = stringResource(R.string.medal_week_prefix, 2), earned = safeMedals[1])
-            MedalItem(week = stringResource(R.string.medal_week_prefix, 3), earned = safeMedals[2])
-            MedalItem(week = stringResource(R.string.medal_week_prefix, 4), earned = safeMedals[3])
-            MedalItem(week = stringResource(R.string.medal_week_prefix, 5), earned = safeMedals[4])
+            medals.forEachIndexed { index, earned ->
+                MedalItem(week = "Sem ${index + 1}", earned = earned)
+            }
         }
     }
 }
@@ -424,6 +445,8 @@ fun MonthlyStatsScreenPreview() {
                 monthlyActivityChartData = listOf(0.3f, 0.7f, 0.4f, 0.9f),
                 monthlyMedals = listOf(true, true, true, false, false)
             ),
+            selectedYear = 2026,
+            selectedMonth = 11,
             onNavigateBack = {},
             onNavigateToYearly = {}
         )

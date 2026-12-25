@@ -82,7 +82,9 @@ object TioroBackupExporter {
                 put("blockTitle", o.blockTitle)
                 put("objectiveName", o.objectiveName)
                 put("isCompleted", o.isCompleted)
-                put("completedDate", o.completedDate ?: JSONObject.NULL)
+                put("completedDate", o.completedDate ?: org.json.JSONObject.NULL)
+                put("createdAt", o.createdAt)
+                put("isClosed", o.isClosed)
             }
             objectivesArray.put(obj)
         }
@@ -182,7 +184,9 @@ object TioroBackupExporter {
                         blockTitle = obj.getString("blockTitle"),
                         objectiveName = obj.getString("objectiveName"),
                         isCompleted = obj.getBoolean("isCompleted"),
-                        completedDate = completedDate
+                        completedDate = completedDate,
+                        createdAt = if (obj.has("createdAt")) obj.getString("createdAt") else obj.getString("weekStartDate"),
+                        isClosed = obj.optBoolean("isClosed", false)
                     )
                 )
             }

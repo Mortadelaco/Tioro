@@ -71,13 +71,15 @@ data class InquiUiState(
     val monthlyProjectsPct: Float = 0f, // Reutilizado para Bloque de Trabajo
     val monthlyActivityChartData: List<Float> = List(4) { 0f },
     val monthlyMedals: List<Boolean> = List(5) { false },
+    val isMonthlyMedalUnlocked: Boolean = false,
     
     val annualAverage: Float = 0f,
     val annualLeisurePct: Float = 0f,
     val annualEffortPct: Float = 0f,
     val annualProjectsPct: Float = 0f, // Reutilizado para Bloque de Trabajo
     val annualActivityChartData: List<Float> = List(12) { 0f },
-    val annualMedals: List<Boolean> = List(12) { false }
+    val annualMedals: List<Int> = List(12) { 0 },
+    val annualMonthlyMedals: List<Boolean> = List(12) { false }
 )
 
 class InquiViewModel(
@@ -108,7 +110,14 @@ class InquiViewModel(
                 _uiState.value = _uiState.value.copy(notificationsEnabled = enabled)
             }
         }
-        syncAndLoadTodayRecord()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                dao.clearAllTemplates()
+            } catch (_: Exception) {
+                // Ignore safety net
+            }
+            syncAndLoadTodayRecord()
+        }
     }
 
     fun saveUserName(name: String) {
@@ -134,7 +143,9 @@ class InquiViewModel(
     }
 
     fun reloadAllDataAfterImport() {
-        syncAndLoadTodayRecord()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            syncAndLoadTodayRecord()
+        }
     }
 
     fun dismissMondayRecap() {
@@ -161,105 +172,81 @@ class InquiViewModel(
         return LocalDate.now().toString()
     }
 
-    private fun syncAndLoadTodayRecord() {
-        viewModelScope.launch {
-            val todayStr = getTodayDateString()
-            val today = LocalDate.now()
-            val currentMonday = today.with(DayOfWeek.MONDAY).toString()
+    private suspend fun syncAndLoadTodayRecord() {
+        val todayStr = getTodayDateString()
+        val today = LocalDate.now()
+        val currentMonday = today.with(DayOfWeek.MONDAY).toString()
 
-            // 1. Arrastre de objetivos no completados
-            val allObjectives = dao.getAllObjectivesSnapshot()
-            val currentWeekObjs = allObjectives.filter { it.weekStartDate == currentMonday }
-            if (currentWeekObjs.isEmpty()) {
-                val pastObjectives = allObjectives.filter { LocalDate.parse(it.weekStartDate).isBefore(today.with(DayOfWeek.MONDAY)) }
-                val lastWeekDate = pastObjectives.maxByOrNull { it.weekStartDate }?.weekStartDate
-                if (lastWeekDate != null) {
-                    val pendingLastWeek = pastObjectives.filter { it.weekStartDate == lastWeekDate && !it.isCompleted }
-                    if (pendingLastWeek.isNotEmpty()) {
-                        val blockTitleToUse = pendingLastWeek.first().blockTitle
-                        pendingLastWeek.forEach { oldObj ->
-                            dao.insertObjective(
-                                WorkBlockObjective(
-                                    weekStartDate = currentMonday,
-                                    blockTitle = blockTitleToUse,
-                                    objectiveName = oldObj.objectiveName,
-                                    isCompleted = false,
-                                    completedDate = null
-                                )
-                            )
-                        }
-                    }
+        // 1. Arrastre de objetivos no completados
+        // Se ha delegado la lógica al motor FASE 3 (en cálculo dinámico).
+
+        // 2. Resumen de Cierre de Semana los Lunes
+        if (today.dayOfWeek == DayOfWeek.MONDAY) {
+            val lastRecapWeek = userPrefs.lastRecapWeekFlow.first()
+            if (lastRecapWeek != currentMonday) {
+                val lastMonday = today.minusWeeks(1).with(DayOfWeek.MONDAY)
+                val lastSunday = lastMonday.plusDays(6)
+                val lastWeekRecords = dao.getRecordsInRangeSnapshot(lastMonday.toString(), lastSunday.toString())
+                val lastWeekObjs = dao.getObjectivesForWeekSnapshot(lastMonday.toString())
+                
+                val dailyAvg = if (lastWeekRecords.isNotEmpty()) {
+                    lastWeekRecords.sumOf { it.dailyScore.toDouble() }.toFloat() / 7f
+                } else 0f
+                
+                val blockPct = if (lastWeekObjs.isNotEmpty()) {
+                    lastWeekObjs.count { it.isCompleted }.toFloat() / lastWeekObjs.size.toFloat()
+                } else 0f
+                
+                val lastWeekFinalScore = (dailyAvg * 0.70f) + (blockPct * 100f * 0.30f)
+                val lastWeekEarnedMedal = lastWeekFinalScore >= 60f
+                val carriedOverCount = lastWeekObjs.count { !it.isCompleted }
+
+                if (lastWeekRecords.isNotEmpty() || lastWeekObjs.isNotEmpty()) {
+                    _uiState.value = _uiState.value.copy(
+                        mondayRecapData = MondayRecapData(
+                            lastWeekFinalScore = lastWeekFinalScore,
+                            lastWeekEarnedMedal = lastWeekEarnedMedal,
+                            carriedOverObjectivesCount = carriedOverCount
+                        )
+                    )
                 }
             }
+        }
 
-            // 2. Resumen de Cierre de Semana los Lunes
-            if (today.dayOfWeek == DayOfWeek.MONDAY) {
-                val lastRecapWeek = userPrefs.lastRecapWeekFlow.first()
-                if (lastRecapWeek != currentMonday) {
-                    val lastMonday = today.minusWeeks(1).with(DayOfWeek.MONDAY)
-                    val lastSunday = lastMonday.plusDays(6)
-                    val lastWeekRecords = dao.getRecordsInRangeSnapshot(lastMonday.toString(), lastSunday.toString())
-                    val lastWeekObjs = dao.getObjectivesForWeekSnapshot(lastMonday.toString())
-                    
-                    val dailyAvg = if (lastWeekRecords.isNotEmpty()) {
-                        lastWeekRecords.sumOf { it.dailyScore.toDouble() }.toFloat() / 7f
-                    } else 0f
-                    
-                    val blockPct = if (lastWeekObjs.isNotEmpty()) {
-                        lastWeekObjs.count { it.isCompleted }.toFloat() / lastWeekObjs.size.toFloat()
-                    } else 0f
-                    
-                    val lastWeekFinalScore = (dailyAvg * 0.70f) + (blockPct * 100f * 0.30f)
-                    val lastWeekEarnedMedal = lastWeekFinalScore >= 60f
-                    val carriedOverCount = lastWeekObjs.count { !it.isCompleted }
+        var record = dao.getRecordByDate(todayStr)
+        if (record == null) {
+            record = DailyRecord(
+                date = todayStr,
+                leisureCount = 0,
+                effortCount = 0,
+                projectPoints = 0f,
+                baseScore = 0f,
+                bonusScore = 0f,
+                dailyScore = 0f
+            )
+            dao.insert(record)
+            record = dao.getRecordByDate(todayStr)
+        }
+        
+        currentRecord = record
+        updateUiState()
+        
+        generateTasksForToday()
 
-                    if (lastWeekRecords.isNotEmpty() || lastWeekObjs.isNotEmpty()) {
-                        _uiState.value = _uiState.value.copy(
-                            mondayRecapData = MondayRecapData(
-                                lastWeekFinalScore = lastWeekFinalScore,
-                                lastWeekEarnedMedal = lastWeekEarnedMedal,
-                                carriedOverObjectivesCount = carriedOverCount
-                            )
-                        )
+        recalculateStreak()
+        recalculateAllStats()
+
+        logsJob?.cancel()
+        record?.let { rec ->
+            logsJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                dao.getLogsForRecord(rec.id).collect { logs ->
+                    val formattedLogs = logs.map { log ->
+                        ActivityLogItemData(log.id, log.name, log.date, log.category, log.isCompleted)
                     }
-                }
-            }
-
-            var record = dao.getRecordByDate(todayStr)
-            if (record == null) {
-                record = DailyRecord(
-                    date = todayStr,
-                    leisureCount = 0,
-                    effortCount = 0,
-                    projectPoints = 0f,
-                    baseScore = 0f,
-                    bonusScore = 0f,
-                    dailyScore = 0f
-                )
-                dao.insert(record)
-                record = dao.getRecordByDate(todayStr)
-            }
-            
-            currentRecord = record
-            updateUiState()
-            
-            generateTasksForToday(record!!)
-
-            recalculateStreak()
-            recalculateAllStats()
-
-            logsJob?.cancel()
-            record?.let { rec ->
-                logsJob = launch {
-                    dao.getLogsForRecord(rec.id).collect { logs ->
-                        val formattedLogs = logs.map { log ->
-                            ActivityLogItemData(log.id, log.name, log.date, log.category, log.isCompleted)
-                        }
-                        
-                        _uiState.value = _uiState.value.copy(
-                            logs = formattedLogs
-                        )
-                    }
+                    
+                    _uiState.value = _uiState.value.copy(
+                        logs = formattedLogs
+                    )
                 }
             }
         }
@@ -278,7 +265,10 @@ class InquiViewModel(
                 streak++
                 if (offset == 0) savedToday = true
             } else {
-                if (offset != 0) break
+                if (offset != 0) {
+                    val allBefore = dao.getRecordsInRangeSnapshot("2000-01-01", dateToCheck)
+                    if (allBefore.isEmpty()) break
+                }
             }
             offset++
         }
@@ -297,29 +287,7 @@ class InquiViewModel(
         )
     }
 
-    private suspend fun generateTasksForToday(record: DailyRecord) {
-        val todayLogs = dao.getLogsForRecord(record.id).first()
-        if (todayLogs.isNotEmpty()) {
-            return
-        }
-        
-        val dayOfWeek = LocalDate.now().dayOfWeek.value.toString()
-        val allTemplates = dao.getAllTemplates().first()
-        
-        val templatesForToday = allTemplates.filter { it.recurrenceDays.contains(dayOfWeek) }
-        
-        for (template in templatesForToday) {
-            dao.insertLog(
-                ActivityLog(
-                    dailyRecordId = record.id,
-                    templateId = template.id,
-                    name = template.name,
-                    category = template.category,
-                    date = getTodayDateString(),
-                    isCompleted = false
-                )
-            )
-        }
+    private fun generateTasksForToday() {
         updateTodayScore()
     }
 
@@ -363,19 +331,94 @@ class InquiViewModel(
         }
     }
 
+    private fun safeParseDate(dateStr: String?): LocalDate? {
+        return runCatching { LocalDate.parse(dateStr) }.getOrNull()
+    }
+
     private suspend fun recalculateAllStats() {
         val today = LocalDate.now()
         val currentMonday = today.with(DayOfWeek.MONDAY)
         val currentMondayStr = currentMonday.toString()
         
+        // Saneamiento de Base de Datos al iniciar cálculos: Reparar fechas nulas/corruptas y eliminar huérfanos/vacíos.
+        val allObjs = dao.getAllObjectivesSnapshot()
+        val objsToUpdate = mutableListOf<WorkBlockObjective>()
+        val objsToDelete = mutableListOf<WorkBlockObjective>()
+
+        val activeObjsThisWeek = allObjs.filter { it.weekStartDate == currentMondayStr && !it.isClosed && it.blockTitle.isNotBlank() }
+        val activeBlockTitle = activeObjsThisWeek.lastOrNull()?.blockTitle
+
+        for (obj in allObjs) {
+            var needsUpdate = false
+            val isUncompleted = obj.completedDate == null && !obj.isCompleted
+            val isTitleOrNameBlank = obj.blockTitle.isBlank() || obj.objectiveName.isBlank()
+            val isNotActiveVisibleBlock = !obj.isClosed && (obj.weekStartDate != currentMondayStr || obj.blockTitle != activeBlockTitle)
+
+            if (isUncompleted && (isTitleOrNameBlank || isNotActiveVisibleBlock)) {
+                objsToDelete.add(obj)
+                continue
+            }
+
+            val parsedCreatedAt = safeParseDate(obj.createdAt)
+            var newCreatedAt = obj.createdAt
+            if (parsedCreatedAt == null) {
+                newCreatedAt = today.toString()
+                needsUpdate = true
+            }
+            if (obj.completedDate != null && safeParseDate(obj.completedDate) == null) {
+                needsUpdate = true
+            }
+            if (needsUpdate) {
+                objsToUpdate.add(obj.copy(
+                    createdAt = newCreatedAt,
+                    completedDate = if (obj.completedDate != null && safeParseDate(obj.completedDate) == null) today.toString() else obj.completedDate
+                ))
+            }
+        }
+        
+        if (objsToDelete.isNotEmpty() || objsToUpdate.isNotEmpty()) {
+            objsToDelete.forEach { dao.deleteObjectiveById(it.id) }
+            objsToUpdate.forEach { dao.insertObjective(it) }
+        }
+
+        val cleanObjs = dao.getAllObjectivesSnapshot()
+
         // Bloque de trabajo actual
-        val currentObjs = dao.getObjectivesForWeekSnapshot(currentMondayStr)
-        val isLocked = currentObjs.isNotEmpty() && currentObjs.all { it.isCompleted }
+        val currentObjs = cleanObjs.filter { it.weekStartDate == currentMondayStr }
+        val activeCurrentObjs = currentObjs.filter { !it.isClosed }
+        val isLocked = activeCurrentObjs.isNotEmpty() && activeCurrentObjs.all { it.isCompleted }
         
         _uiState.value = _uiState.value.copy(
-            currentWeekObjectives = currentObjs,
+            currentWeekObjectives = activeCurrentObjs,
             isBlockLockedForWeek = isLocked
         )
+
+        // Helper function for Work Block percentage
+        fun getWorkBlockPercentage(weekStartStr: String, weekEndStr: String): Float {
+            val wStart = safeParseDate(weekStartStr) ?: return 0f
+            val wEnd = safeParseDate(weekEndStr) ?: return 0f
+            val activeTasks = cleanObjs.filter { obj ->
+                if (obj.blockTitle.isBlank() || obj.objectiveName.isBlank()) return@filter false
+                val createdAt = safeParseDate(obj.createdAt) ?: wStart
+                val completedAt = obj.completedDate?.let { safeParseDate(it) }
+                
+                if (createdAt.isAfter(wEnd)) {
+                    return@filter false
+                }
+                
+                if (completedAt != null) {
+                    completedAt.isEqual(wStart) || completedAt.isAfter(wStart)
+                } else {
+                    !obj.isClosed
+                }
+            }
+            if (activeTasks.isEmpty()) return 0f
+            val completedInWeek = activeTasks.count { obj ->
+                val cAt = obj.completedDate?.let { safeParseDate(it) }
+                cAt != null && (cAt.isEqual(wStart) || cAt.isAfter(wStart)) && (cAt.isEqual(wEnd) || cAt.isBefore(wEnd))
+            }
+            return (completedInWeek.toFloat() / activeTasks.size.toFloat()).coerceIn(0f, 1f)
+        }
 
         // --- Weekly Stats ---
         val aPointsWeek = FloatArray(7) { 0f }
@@ -399,9 +442,7 @@ class InquiViewModel(
         }
         val dailyWeekAvg = sumDailyWeek / daysElapsedThisWeek.toFloat()
         
-        val blockPctWeek = if (currentObjs.isNotEmpty()) {
-            currentObjs.count { it.isCompleted }.toFloat() / currentObjs.size.toFloat()
-        } else 0f
+        val blockPctWeek = getWorkBlockPercentage(currentMondayStr, currentMonday.plusDays(6).toString())
         
         val weeklyAverage = (dailyWeekAvg * 0.70f) + (blockPctWeek * 100f * 0.30f)
 
@@ -410,82 +451,87 @@ class InquiViewModel(
         val weeklyLeisurePct = if (statsWeek.safeLeisureCount > 0) (statsWeek.safeLeisureCompleted.toFloat() / statsWeek.safeLeisureCount).coerceIn(0f, 1f) else 0f
 
         // --- Monthly Stats ---
-        // Últimas 4 semanas (de lunes a domingo) incluyendo la actual
-        val aPointsMonth = FloatArray(4) { 0f }
-        var sumMonthAvgs = 0f
-        var totalMonthObjs = 0
-        var completedMonthObjs = 0
-        
-        for (w in 0..3) {
-            val wMonday = currentMonday.minusWeeks((3 - w).toLong())
-            val wSunday = wMonday.plusDays(6)
-            
-            val daysInThatWeek = if (wMonday == currentMonday) daysElapsedThisWeek else 7
-            val wRecords = dao.getRecordsInRangeSnapshot(wMonday.toString(), wSunday.toString())
-            var wSum = 0f
-            for (i in 0 until daysInThatWeek) {
-                val d = wMonday.plusDays(i.toLong())
-                val r = wRecords.find { it.date == d.toString() }
-                if (r != null) wSum += r.dailyScore
-            }
-            val wDailyAvg = wSum / daysInThatWeek.toFloat()
-            
-            val wObjs = dao.getObjectivesForWeekSnapshot(wMonday.toString())
-            totalMonthObjs += wObjs.size
-            completedMonthObjs += wObjs.count { it.isCompleted }
-            
-            val wBlockPct = if (wObjs.isNotEmpty()) wObjs.count { it.isCompleted }.toFloat() / wObjs.size.toFloat() else 0f
-            val wAvgFinal = (wDailyAvg * 0.70f) + (wBlockPct * 100f * 0.30f)
-            
-            aPointsMonth[w] = (wAvgFinal / 100f).coerceIn(0f, 1f)
-            sumMonthAvgs += wAvgFinal
-        }
-        
-        val monthlyAverage = sumMonthAvgs / 4f
-        val monthlyProjectsPct = if (totalMonthObjs > 0) completedMonthObjs.toFloat() / totalMonthObjs.toFloat() else 0f
-
-        val monthStartStr = currentMonday.minusWeeks(3).toString()
-        val statsMonth = dao.getLogStatsSnapshot(monthStartStr, today.toString()) ?: StatsResult(0,0,0,0,0,0)
-        val monthlyEffortPct = if (statsMonth.safeEffortCount > 0) (statsMonth.safeEffortCompleted.toFloat() / statsMonth.safeEffortCount).coerceIn(0f, 1f) else 0f
-        val monthlyLeisurePct = if (statsMonth.safeLeisureCount > 0) (statsMonth.safeLeisureCompleted.toFloat() / statsMonth.safeLeisureCount).coerceIn(0f, 1f) else 0f
+        // (Moved to a dynamic function `loadMonthlyStats` to support selecting specific months)
 
         // --- Annual Stats ---
         val aPointsYear = FloatArray(12) { 0f }
-        val medalsYear = MutableList(12) { false }
+        val medalsYear = MutableList(12) { 0 }
+        val annualMonthlyMedals = MutableList(12) { false }
         var sumYearAvgs = 0f
         var monthsElapsed = today.monthValue
-        var totalYearObjs = 0
-        var completedYearObjs = 0
+        
+        val currentYear = today.year
         
         for (m in 1..12) {
             if (m > today.monthValue) {
                 aPointsYear[m - 1] = 0f
-                medalsYear[m - 1] = false
+                medalsYear[m - 1] = 0
             } else {
-                val firstDayOfMonth = today.withMonth(m).withDayOfMonth(1)
-                val daysInMonth = if (m == today.monthValue) today.dayOfMonth else firstDayOfMonth.lengthOfMonth()
-                val lastDayToConsider = firstDayOfMonth.plusDays((daysInMonth - 1).toLong())
+                val mWeeks = getIsoWeeksForMonth(currentYear, m)
+                val mQueryStart = mWeeks.firstOrNull()?.first?.toString() ?: continue
+                val mQueryEnd = mWeeks.lastOrNull()?.second?.toString() ?: continue
                 
-                val mRecords = dao.getRecordsInRangeSnapshot(firstDayOfMonth.toString(), lastDayToConsider.toString())
-                var mSum = 0f
-                mRecords.forEach { mSum += it.dailyScore }
-                val mDailyAvg = mSum / daysInMonth.toFloat()
+                val mRecords = dao.getRecordsInRangeSnapshot(mQueryStart, mQueryEnd)
                 
-                val mObjs = dao.getObjectivesInRangeSnapshot(firstDayOfMonth.toString(), lastDayToConsider.toString())
-                totalYearObjs += mObjs.size
-                completedYearObjs += mObjs.count { it.isCompleted }
-                val mBlockPct = if (mObjs.isNotEmpty()) mObjs.count { it.isCompleted }.toFloat() / mObjs.size.toFloat() else 0f
+                var mSumAvgs = 0f
+                var earnedMedalsInMonth = 0
+                var weeksCounted = 0
                 
-                val mAvgFinal = (mDailyAvg * 0.70f) + (mBlockPct * 100f * 0.30f)
+                for ((monday, sunday) in mWeeks) {
+                    if (monday.isAfter(today)) continue
+                    val effectiveEnd = minOf(sunday, today)
+                    val elapsedDays = ChronoUnit.DAYS.between(monday, effectiveEnd).toInt() + 1
+                    var wSum = 0f
+                    var hasRecord = false
+                    for (i in 0 until elapsedDays) {
+                        val d = monday.plusDays(i.toLong())
+                        val r = mRecords.find { it.date == d.toString() }
+                        if (r != null) {
+                            wSum += r.dailyScore
+                            hasRecord = true
+                        }
+                    }
+                    val wDailyAvg = wSum / elapsedDays.toFloat()
+                    val wBlockPct = getWorkBlockPercentage(monday.toString(), effectiveEnd.toString())
+                    val wAvgFinal = (wDailyAvg * 0.70f) + (wBlockPct * 100f * 0.30f)
+                    
+                    if (hasRecord && wAvgFinal >= 50f) {
+                        earnedMedalsInMonth++
+                    }
+                    
+                    mSumAvgs += wAvgFinal
+                    weeksCounted++
+                }
                 
-                aPointsYear[m - 1] = (mAvgFinal / 100f).coerceIn(0f, 1f)
-                medalsYear[m - 1] = mAvgFinal >= 60f
-                sumYearAvgs += mAvgFinal
+                // Average for the month is calculated over the natural month days for consistency with Monthly screen
+                val firstDayOfMonth = java.time.YearMonth.of(currentYear, m).atDay(1)
+                val lastDayOfMonth = firstDayOfMonth.plusMonths(1).minusDays(1)
+                val mNaturalEnd = minOf(lastDayOfMonth, today)
+                val mNaturalRecords = dao.getRecordsInRangeSnapshot(firstDayOfMonth.toString(), mNaturalEnd.toString())
+                
+                val mNaturalDays = ChronoUnit.DAYS.between(firstDayOfMonth, mNaturalEnd).toInt() + 1
+                val mNaturalSum = mNaturalRecords.sumOf { it.dailyScore.toDouble() }.toFloat()
+                val mNaturalDailyAvg = if (mNaturalDays > 0) mNaturalSum / mNaturalDays.toFloat() else 0f
+                val mNaturalBlockPct = getWorkBlockPercentage(firstDayOfMonth.toString(), mNaturalEnd.toString())
+                
+                val mFinalNaturalAvg = (mNaturalDailyAvg * 0.70f) + (mNaturalBlockPct * 100f * 0.30f)
+                val mIsMonthlyMedalUnlocked = mNaturalRecords.isNotEmpty() && mFinalNaturalAvg >= 50f
+                
+                aPointsYear[m - 1] = (mFinalNaturalAvg / 100f).coerceIn(0f, 1f)
+                medalsYear[m - 1] = earnedMedalsInMonth
+                
+                // Pack monthly medal info in the higher bits of medalsYear or expose separate list.
+                // For simplicity without breaking UI much, let's keep medalsYear for weekly count,
+                // and we'll expose a new list for monthly medals in annual state.
+                // Let's just add it to InquiUiState.
+                annualMonthlyMedals[m - 1] = mIsMonthlyMedalUnlocked
+                
+                sumYearAvgs += mFinalNaturalAvg
             }
         }
         
         val annualAverage = sumYearAvgs / monthsElapsed.toFloat()
-        val annualProjectsPct = if (totalYearObjs > 0) completedYearObjs.toFloat() / totalYearObjs.toFloat() else 0f
+        val annualProjectsPct = getWorkBlockPercentage(today.withDayOfYear(1).toString(), today.toString())
 
         val yearStartStr = today.withDayOfYear(1).toString()
         val statsYear = dao.getLogStatsSnapshot(yearStartStr, today.toString()) ?: StatsResult(0,0,0,0,0,0)
@@ -499,26 +545,149 @@ class InquiViewModel(
             weeklyProjectsPct = blockPctWeek,
             weeklyActivityChartData = aPointsWeek.toList(),
             
-            monthlyAverage = monthlyAverage,
-            monthlyEffortPct = monthlyEffortPct,
-            monthlyLeisurePct = monthlyLeisurePct,
-            monthlyProjectsPct = monthlyProjectsPct,
-            monthlyActivityChartData = aPointsMonth.toList(),
-            // Las medallas mensuales se calculan si la media combinada de la semana es >= 60f
-            monthlyMedals = aPointsMonth.map { (it * 100f) >= 60f }.toMutableList().apply { add(false) }, // 5 booleanos pide el estado
-            
             annualAverage = annualAverage,
             annualEffortPct = annualEffortPct,
             annualLeisurePct = annualLeisurePct,
             annualProjectsPct = annualProjectsPct,
             annualActivityChartData = aPointsYear.toList(),
-            annualMedals = medalsYear
+            annualMedals = medalsYear,
+            annualMonthlyMedals = annualMonthlyMedals
         )
+
+        // Load monthly stats for current month by default
+        loadMonthlyStats(today.year, today.monthValue)
 
         appContext?.let { 
             TioroWidgetProvider.updateAllWidgets(it) 
             TioroStreakWidgetProvider.updateAllWidgets(it)
         }
+    }
+
+    private fun getIsoWeeksForMonth(year: Int, month: Int): List<Pair<LocalDate, LocalDate>> {
+        val result = mutableListOf<Pair<LocalDate, LocalDate>>()
+        val firstDayOfMonth = java.time.YearMonth.of(year, month).atDay(1)
+        val lastDayOfMonth = firstDayOfMonth.plusMonths(1).minusDays(1)
+
+        var currentMonday = firstDayOfMonth
+        while (currentMonday.dayOfWeek != DayOfWeek.MONDAY) {
+            currentMonday = currentMonday.minusDays(1)
+        }
+
+        while (!currentMonday.isAfter(lastDayOfMonth)) {
+            val thursday = currentMonday.plusDays(3)
+            if (thursday.year == year && thursday.monthValue == month) {
+                result.add(Pair(currentMonday, currentMonday.plusDays(6)))
+            }
+            currentMonday = currentMonday.plusWeeks(1)
+        }
+        return result
+    }
+
+    suspend fun loadMonthlyStats(year: Int, month: Int) {
+        val today = LocalDate.now()
+        val firstDayOfMonth = java.time.YearMonth.of(year, month).atDay(1)
+        val lastDayOfMonth = firstDayOfMonth.plusMonths(1).minusDays(1)
+        
+        val lastDayToConsiderNatural = if (year == today.year && month == today.monthValue) today else lastDayOfMonth
+
+        val weeks = getIsoWeeksForMonth(year, month)
+        
+        val monthlyActivityChart = mutableListOf<Float>()
+        val monthlyMedals = mutableListOf<Boolean>()
+        
+        val queryStart = weeks.first().first.toString()
+        val queryEnd = weeks.last().second.toString()
+        val allRecordsForMonthWeeks = dao.getRecordsInRangeSnapshot(queryStart, queryEnd)
+        val allObjs = dao.getAllObjectivesSnapshot()
+        
+        fun getWorkBlockPercentage(weekStartStr: String, weekEndStr: String): Float {
+            val wStart = safeParseDate(weekStartStr) ?: return 0f
+            val wEnd = safeParseDate(weekEndStr) ?: return 0f
+            val activeTasks = allObjs.filter { obj ->
+                if (obj.blockTitle.isBlank() || obj.objectiveName.isBlank()) return@filter false
+                val createdAt = safeParseDate(obj.createdAt) ?: wStart
+                val completedAt = obj.completedDate?.let { safeParseDate(it) }
+                
+                if (createdAt.isAfter(wEnd)) {
+                    return@filter false
+                }
+                
+                if (completedAt != null) {
+                    completedAt.isEqual(wStart) || completedAt.isAfter(wStart)
+                } else {
+                    !obj.isClosed
+                }
+            }
+            if (activeTasks.isEmpty()) return 0f
+            val completedInWeek = activeTasks.count { obj ->
+                val cAt = obj.completedDate?.let { safeParseDate(it) }
+                cAt != null && (cAt.isEqual(wStart) || cAt.isAfter(wStart)) && (cAt.isEqual(wEnd) || cAt.isBefore(wEnd))
+            }
+            return (completedInWeek.toFloat() / activeTasks.size.toFloat()).coerceIn(0f, 1f)
+        }
+        
+        var sumMonthAvgs = 0f
+        var weeksCountedForAvg = 0
+
+        for ((monday, sunday) in weeks) {
+            if (monday.isAfter(today)) {
+                monthlyActivityChart.add(0f)
+                monthlyMedals.add(false)
+                continue
+            }
+            
+            val effectiveEnd = minOf(sunday, today)
+            val elapsedDays = ChronoUnit.DAYS.between(monday, effectiveEnd).toInt() + 1
+            
+            var wSum = 0f
+            var hasAtLeastOneRecord = false
+            for (i in 0 until elapsedDays) {
+                val d = monday.plusDays(i.toLong())
+                val r = allRecordsForMonthWeeks.find { it.date == d.toString() }
+                if (r != null) {
+                    wSum += r.dailyScore
+                    hasAtLeastOneRecord = true
+                }
+            }
+            
+            val wDailyAvg = wSum / elapsedDays.toFloat()
+            val wBlockPct = getWorkBlockPercentage(monday.toString(), effectiveEnd.toString())
+            val wAvgFinal = (wDailyAvg * 0.70f) + (wBlockPct * 100f * 0.30f)
+            
+            monthlyActivityChart.add((wAvgFinal / 100f).coerceIn(0f, 1f))
+            
+            val earned = hasAtLeastOneRecord && wAvgFinal >= 50f
+            monthlyMedals.add(earned)
+            
+            sumMonthAvgs += wAvgFinal
+            weeksCountedForAvg++
+        }
+        
+        // Natural days for total averages
+        val allRecordsNatural = dao.getRecordsInRangeSnapshot(firstDayOfMonth.toString(), lastDayToConsiderNatural.toString())
+        val naturalDaysCount = ChronoUnit.DAYS.between(firstDayOfMonth, lastDayToConsiderNatural).toInt() + 1
+        val naturalDailySum = allRecordsNatural.sumOf { it.dailyScore.toDouble() }.toFloat()
+        val naturalDailyAvg = if (naturalDaysCount > 0) naturalDailySum / naturalDaysCount.toFloat() else 0f
+        
+        val naturalBlockPct = getWorkBlockPercentage(firstDayOfMonth.toString(), lastDayToConsiderNatural.toString())
+        
+        val monthlyAverage = (naturalDailyAvg * 0.70f) + (naturalBlockPct * 100f * 0.30f)
+        val monthlyProjectsPct = naturalBlockPct
+        val isMonthlyMedalUnlocked = allRecordsNatural.isNotEmpty() && monthlyAverage >= 50f
+
+        val statsMonth = dao.getLogStatsSnapshot(firstDayOfMonth.toString(), lastDayToConsiderNatural.toString()) ?: StatsResult(0,0,0,0,0,0)
+        val monthlyEffortPct = if (statsMonth.safeEffortCount > 0) (statsMonth.safeEffortCompleted.toFloat() / statsMonth.safeEffortCount).coerceIn(0f, 1f) else 0f
+        val monthlyLeisurePct = if (statsMonth.safeLeisureCount > 0) (statsMonth.safeLeisureCompleted.toFloat() / statsMonth.safeLeisureCount).coerceIn(0f, 1f) else 0f
+
+        _uiState.value = _uiState.value.copy(
+            monthlyAverage = monthlyAverage,
+            monthlyEffortPct = monthlyEffortPct,
+            monthlyLeisurePct = monthlyLeisurePct,
+            monthlyProjectsPct = monthlyProjectsPct,
+            monthlyActivityChartData = monthlyActivityChart,
+            monthlyMedals = monthlyMedals,
+            isMonthlyMedalUnlocked = isMonthlyMedalUnlocked
+        )
     }
 
     fun addActivity(name: String, isEffort: Boolean, context: android.content.Context) {
@@ -569,23 +738,65 @@ class InquiViewModel(
     
     // --- WORK BLOCK OBJECTIVES ---
     
-    fun addWorkBlockObjective(title: String, objectiveName: String) {
+    fun addWorkBlockObjective(title: String, objectiveName: String, context: android.content.Context) {
         viewModelScope.launch {
+            val currentMondayStr = LocalDate.now().with(DayOfWeek.MONDAY).toString()
+            
+            val activeCurrentObjs = dao.getObjectivesForWeekSnapshot(currentMondayStr).filter { !it.isClosed }
+            val existingBlockTitle = activeCurrentObjs.firstOrNull()?.blockTitle
+
             dao.insertObjective(
                 WorkBlockObjective(
-                    weekStartDate = LocalDate.now().with(DayOfWeek.MONDAY).toString(),
-                    blockTitle = title,
+                    weekStartDate = currentMondayStr,
+                    blockTitle = existingBlockTitle ?: title,
                     objectiveName = objectiveName,
                     isCompleted = false,
-                    completedDate = null
+                    completedDate = null,
+                    createdAt = LocalDate.now().toString()
                 )
             )
+            TioroNotificationManager.cancelWorkBlock10h(context)
+            recalculateAllStats()
+        }
+    }
+
+    fun createMultipleWorkBlockObjectives(title: String, objectiveNames: List<String>, context: android.content.Context) {
+        viewModelScope.launch {
+            val currentMondayStr = LocalDate.now().with(DayOfWeek.MONDAY).toString()
+            
+            if (_uiState.value.isBlockLockedForWeek) {
+                dao.closeActiveBlockForWeek(currentMondayStr)
+            }
+            
+            val newObjs = objectiveNames.map {
+                WorkBlockObjective(
+                    weekStartDate = currentMondayStr,
+                    blockTitle = title,
+                    objectiveName = it,
+                    isCompleted = false,
+                    completedDate = null,
+                    createdAt = LocalDate.now().toString()
+                )
+            }
+            dao.insertAllObjectives(newObjs)
+            
+            TioroNotificationManager.cancelWorkBlock10h(context)
+            recalculateAllStats()
+        }
+    }
+    
+    fun closeCurrentWorkBlock(context: android.content.Context) {
+        viewModelScope.launch {
+            val currentMondayStr = LocalDate.now().with(DayOfWeek.MONDAY).toString()
+            dao.closeActiveBlockForWeek(currentMondayStr)
+            userPrefs.saveLastWorkBlockClosed(System.currentTimeMillis())
+            TioroNotificationManager.scheduleWorkBlock10h(context)
             recalculateAllStats()
         }
     }
     
     fun toggleWorkBlockObjectiveCompletion(obj: WorkBlockObjective) {
-        if (_uiState.value.isBlockLockedForWeek && !obj.isCompleted) return // No un-complete if locked
+        if (_uiState.value.isBlockLockedForWeek && !obj.isCompleted) return
         val newStatus = !obj.isCompleted
         val completedDate = if (newStatus) LocalDate.now().toString() else null
         viewModelScope.launch {

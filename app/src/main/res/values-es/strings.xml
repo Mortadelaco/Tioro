@@ -32,9 +32,10 @@
     <string name="edit_activity_title">Editar Actividad</string>
     <string name="section_work_block">BLOQUE DE TRABAJO</string>
     <string name="work_block_register_title">Registrar Bloque de Trabajo</string>
-    <string name="work_block_register_sub">Define tus objetivos mayoritarios de la semana (representa el 30%% de tu media semanal)</string>
-    <string name="work_block_completed_title">¡Bloque Semanal Completado! (100%%)</string>
-    <string name="work_block_completed_sub">Has asegurado el 30%% semanal. El próximo bloque se habilitará el lunes.</string>
+    <string name="work_block_register_sub">Define tus objetivos mayoritarios de la semana (representa el 30% de tu media semanal)</string>
+    <string name="work_block_completed_title">¡Bloque Completado! (100%)</string>
+    <string name="work_block_completed_sub">Has asegurado el 30% de esta semana. Puedes empezar un nuevo bloque cuando quieras.</string>
+    <string name="work_block_new_button">+ Nuevo Bloque de Trabajo</string>
     <string name="work_block_current_title">Bloque Actual</string>
     <string name="work_block_progress_text">%1$d de %2$d objetivos (%3$d%%)</string>
 
@@ -60,7 +61,7 @@
 
     <!-- Work Block Screen -->
     <string name="work_block_screen_title">Bloque de Trabajo</string>
-    <string name="work_block_locked_banner">Bloque Semanal Completado al 100%%. No puedes realizar modificaciones hasta el próximo lunes.</string>
+    <string name="work_block_locked_banner">Bloque completado al 100%. Sus tareas quedan guardadas en tus estadísticas semanales.</string>
     <string name="label_block_title">TÍTULO DEL BLOQUE</string>
     <string name="placeholder_block_title">Ej: Desarrollo MVP</string>
     <string name="label_objectives">OBJETIVOS</string>
@@ -133,7 +134,7 @@
     <string name="recap_medal_earned">🏆 ¡Medalla semanal conseguida!</string>
     <string name="recap_medal_missed">Semana cerrada sin medalla</string>
     <string name="recap_carried_over">Se han arrastrado %d objetivos pendientes del Bloque de Trabajo a esta nueva semana.</string>
-    <string name="recap_block_100">¡Completaste al 100%% los objetivos de tu Bloque de Trabajo de la semana anterior!</string>
+    <string name="recap_block_100">¡Completaste al 100% los objetivos de tu Bloque de Trabajo de la semana anterior!</string>
     <string name="btn_start_new_week">Empezar nueva semana</string>
 
     <!-- Confirmation Screen -->
@@ -144,24 +145,26 @@
     <!-- Notifications Workers -->
     <string name="notif_channel_name">Recordatorios de Tioro</string>
     <string name="notif_channel_desc">Notificaciones para recordarte que registres tus actividades</string>
-    <string name="notif_blanco_9_title">¿Otro día improvisando? 👀</string>
-    <string name="notif_blanco_9_sub">Abre Tioro y registra qué vas a hacer hoy antes de que se te escape la mañana.</string>
-    <string name="notif_blanco_12_title">Mediodía y tu lista sigue en blanco... 🤨</string>
-    <string name="notif_blanco_12_sub">No me hagas empezar a contar horas muertas. Registra tus actividades.</string>
-    <string name="notif_blanco_15_title">¿Post-comida sin plan? 🛋️</string>
-    <string name="notif_blanco_15_sub">Acuérdate de registrar tus actividades de hoy. Tu media semanal está mirando.</string>
-    <string name="notif_blanco_18_title">Última llamada de la tarde ⏳</string>
-    <string name="notif_blanco_18_sub">Todavía puedes salvar el día, pero si no registras nada, el cero no perdona.</string>
+    <string name="notif_blanco_9_title">Hoy puede ser un gran día</string>
+    <string name="notif_blanco_9_sub">Aprovecha que todavía es temprano y organiza ahora tu día!</string>
+    <string name="notif_blanco_12_title">Hoy puede ser un gran día</string>
+    <string name="notif_blanco_12_sub">Aprovecha que todavía es temprano y organiza ahora tu día!</string>
+    <string name="notif_blanco_15_title">Hoy puede ser un gran día</string>
+    <string name="notif_blanco_15_sub">Aprovecha que todavía es temprano y organiza ahora tu día!</string>
+    <string name="notif_blanco_18_title">Hoy puede ser un gran día</string>
+    <string name="notif_blanco_18_sub">Aprovecha que todavía es temprano y organiza ahora tu día!</string>
     <string name="notif_blanco_default_title">Recuerda registrar tus tareas</string>
     <string name="notif_blanco_default_sub">Abre Inqui y ponte al día.</string>
-    <string name="notif_cierre_23_title">El día agoniza... 🔥</string>
-    <string name="notif_cierre_23_sub">Queda una hora para medianoche. Termina de actualizar tus actividades o despídete de la nota.</string>
-    <string name="notif_cierre_2345_title">15 minutos para medianoche 🚨</string>
-    <string name="notif_cierre_2345_sub">Último aviso antes de dormir: cierra tus actividades de hoy o mañana tocará dar explicaciones.</string>
+    <string name="notif_cierre_23_title">Se nos acaba el día...</string>
+    <string name="notif_cierre_23_sub">Queda poco para que termine el día, acuérdate de entrar a Tioro antes de irte a la cama</string>
+    <string name="notif_cierre_2345_title">Se nos acaba el día...</string>
+    <string name="notif_cierre_2345_sub">Queda poco para que termine el día, acuérdate de entrar a Tioro antes de irte a la cama</string>
     <string name="notif_domingo_title">Es domingo y tu Bloque de Trabajo te mira mal 👀</string>
-    <string name="notif_domingo_sub">Tienes hasta medianoche para actualizar tus objetivos semanales (recuerda: vale el 30%% de tu semana).</string>
-    <string name="notif_followup_title">¿Cómo va eso o solo las pusiste de adorno? 👀</string>
-    <string name="notif_followup_sub">Llevas 5 horas desde tu último registro. Entra y tacha lo que ya hayas hecho.</string>
+    <string name="notif_domingo_sub">Tienes hasta medianoche para actualizar tus objetivos semanales (recuerda: vale el 30% de tu semana).</string>
+    <string name="notif_followup_title">Estás a tiempo de sacarle el 100% a tu día</string>
+    <string name="notif_followup_sub">Tienes todavía actividades pendientes para hoy! Mantente al día</string>
+    <string name="notif_work_block_10h_title">¿Cuál es tu próximo objetivo?</string>
+    <string name="notif_work_block_10h_sub">Han pasado 10 horas desde que cerraste tu último Bloque de Trabajo. Registra uno nuevo y no pierdas el ritmo.</string>
 
     <!-- Desktop Widget -->
     <string name="widget_score_text_format">Nota hoy: %s</string>
@@ -187,8 +190,12 @@
     <string name="tutorial_body_2">Registra tus tareas cotidianas u ocio como Actividad, y reserva Actividad+ para lo que requiere verdadero esfuerzo o prioridad. Equilibra ambas para aprobar tu día.</string>
 
     <string name="tutorial_title_3">Constancia real, semana a semana</string>
-    <string name="tutorial_body_3">Define tus objetivos clave en el Bloque de Trabajo (representa el 30%% de tu esfuerzo semanal) y supera el 50%% diario para mantener encendida tu racha.</string>
+    <string name="tutorial_body_3">Define tus objetivos clave en el Bloque de Trabajo (representa el 30% de tu esfuerzo semanal) y supera el 50% diario para mantener encendida tu racha.</string>
 
-    <string name="tutorial_title_4">Flexible, 100%% tuyo y totalmente gratis</string>
+    <string name="tutorial_title_4">Flexible, 100% tuyo y totalmente gratis</string>
     <string name="tutorial_body_4">¿Olvidaste anotar algo ayer? Usa Backup para viajar atrás y actualizar cualquier día. Todo se guarda exclusivamente en tu móvil: sin cuentas, sin nube y totalmente gratis.</string>
+
+    <!-- Monthly Medal -->
+    <string name="monthly_medal_earned">Medalla conseguida</string>
+    <string name="monthly_medal_locked">Bloqueada</string>
 </resources>

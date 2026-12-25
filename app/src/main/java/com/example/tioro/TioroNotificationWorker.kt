@@ -30,6 +30,17 @@ class TioroNotificationWorker(
         val today = LocalDate.now().toString()
         val dao = AppDatabase.getDatabase(appContext).dailyRecordDao()
 
+        val triggerTimeStr = inputData.getString("TRIGGER_TIME")
+        if (triggerTimeStr != null) {
+            val triggerTime = triggerTimeStr.toLongOrNull()
+            if (triggerTime != null) {
+                val now = System.currentTimeMillis()
+                if (now - triggerTime > 45 * 60 * 1000L) {
+                    return Result.success()
+                }
+            }
+        }
+
         when (mode) {
             "BLANCO" -> {
                 val logs = dao.getLogsByDateSnapshot(today)
@@ -41,11 +52,16 @@ class TioroNotificationWorker(
                         18 -> appContext.getString(R.string.notif_blanco_18_title) to appContext.getString(R.string.notif_blanco_18_sub)
                         else -> appContext.getString(R.string.notif_blanco_default_title) to appContext.getString(R.string.notif_blanco_default_sub)
                     }
-                    TioroNotificationManager.showNotification(appContext, title, content)
+                    TioroNotificationManager.showNotification(appContext, title, content, 2001)
                 }
             }
             
             "CIERRE" -> {
+                if (hour == 23) {
+                    val currentHour = LocalTime.now().hour
+                    if (currentHour != 23) return Result.success()
+                }
+                
                 val logs = dao.getLogsByDateSnapshot(today)
                 val allCompleted = logs.isNotEmpty() && logs.all { it.isCompleted }
                 if (!allCompleted) {
@@ -53,21 +69,57 @@ class TioroNotificationWorker(
                         23 -> appContext.getString(R.string.notif_cierre_23_title) to appContext.getString(R.string.notif_cierre_23_sub)
                         else -> appContext.getString(R.string.notif_cierre_2345_title) to appContext.getString(R.string.notif_cierre_2345_sub) // 23:45
                     }
-                    TioroNotificationManager.showNotification(appContext, title, content)
+                    TioroNotificationManager.showNotification(appContext, title, content, 2003)
                 }
             }
             
             "DOMINGO" -> {
-                if (LocalDate.now().dayOfWeek == DayOfWeek.SUNDAY) {
-                    val currentMonday = LocalDate.now().with(DayOfWeek.MONDAY).toString()
-                    val objectives = dao.getObjectivesForWeekSnapshot(currentMonday)
-                    val allCompleted = objectives.isNotEmpty() && objectives.all { it.isCompleted }
-                    if (!allCompleted) {
-                        TioroNotificationManager.showNotification(
-                            appContext,
-                            appContext.getString(R.string.notif_domingo_title),
-                            appContext.getString(R.string.notif_domingo_sub)
+                // Now handled by 10H
+            }
+            
+            "WORK_BLOCK_10H" -> {
+                val currentMonday = LocalDate.now().with(DayOfWeek.MONDAY).toString()
+                val objectives = dao.getObjectivesForWeekSnapshot(currentMonday)
+                // If there are no objectives for this week OR none of them are incomplete (meaning we have an active but incomplete block? No, wait)
+                // "si ya existe un nuevo Bloque de Trabajo activo/registrado posterior al cierre, NO muestres la notificación."
+                // A new active block means there are objectives for this week and at least one is NOT completed.
+                // Wait, if there are NO objectives at all (empty), then they haven't registered a new one. Show notification.
+                // If there ARE objectives, but ALL are completed (isCompleted = true), they haven't registered a new one (it's the old closed one). Show notification.
+                val hasActiveBlock = objectives.isNotEmpty() && objectives.any { !it.isCompleted }
+                if (!hasActiveBlock) {
+                    TioroNotificationManager.showNotification(
+                        appContext,
+                        appContext.getString(R.string.notif_work_block_10h_title),
+                        appContext.getString(R.string.notif_work_block_10h_sub),
+                        2004
+                    )
+                }
+            }
+
+            "CHECK_RESCHEDULE_10H" -> {
+                val lastClosed = prefsRepo.lastWorkBlockClosedFlow.first()
+                if (lastClosed > 0) {
+                    val now = System.currentTimeMillis()
+                    val target = lastClosed + 10 * 60 * 60 * 1000L
+                    if (target > now) {
+                        val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+                        val intent = android.content.Intent(appContext, TioroAlarmReceiver::class.java).apply {
+                            putExtra("MODE", "WORK_BLOCK_10H")
+                            putExtra("TAG", "WORK_BLOCK_10H")
+                        }
+                        val pendingIntent = android.app.PendingIntent.getBroadcast(
+                            appContext, 10000, intent,
+                            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
                         )
+                        try {
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && alarmManager.canScheduleExactAlarms()) {
+                                alarmManager.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, target, pendingIntent)
+                            } else {
+                                alarmManager.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, target, pendingIntent)
+                            }
+                        } catch (e: SecurityException) {
+                            alarmManager.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, target, pendingIntent)
+                        }
                     }
                 }
             }
@@ -98,7 +150,8 @@ class TioroNotificationWorker(
                     TioroNotificationManager.showNotification(
                         appContext,
                         appContext.getString(R.string.notif_widget_discovery_title),
-                        appContext.getString(R.string.notif_widget_discovery_sub)
+                        appContext.getString(R.string.notif_widget_discovery_sub),
+                        2005
                     )
                 }
             }

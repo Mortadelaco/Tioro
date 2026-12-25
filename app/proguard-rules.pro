@@ -1,0 +1,6 @@
+-keep class com.example.tioro.data.local.** { *; }
+-keepclassmembers class com.example.tioro.data.local.** { *; }
+-keep class com.example.tioro.TioroNotificationWorker { *; }
+-keep class com.example.tioro.TioroWidgetProvider { *; }
+-keep class com.example.tioro.TioroStreakWidgetProvider { *; }
+-keep class com.example.tioro.TioroAlarmReceiver { *; }

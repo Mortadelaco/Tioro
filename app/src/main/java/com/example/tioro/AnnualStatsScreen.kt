@@ -123,7 +123,7 @@ fun AnnualStatsContent(
                 projectsPct = projectsPct
             )
             
-            AnnualMedalsSection(medals = uiState.annualMedals)
+            AnnualMedalsSection(medals = uiState.annualMedals, monthlyMedals = uiState.annualMonthlyMedals, navController = navController)
         }
     }
 }
@@ -317,9 +317,10 @@ fun AnnualLinearProgressItem(title: String, progress: Float) {
 }
 
 @Composable
-fun AnnualMedalsSection(medals: List<Boolean>) {
+fun AnnualMedalsSection(medals: List<Int>, monthlyMedals: List<Boolean>, navController: NavController) {
     val months = listOf("Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
-    val safeMedals = if (medals.size >= 12) medals else medals + List(12 - medals.size) { false }
+    val safeMedals = if (medals.size >= 12) medals else medals + List(12 - medals.size) { 0 }
+    val safeMonthlyMedals = if (monthlyMedals.size >= 12) monthlyMedals else monthlyMedals + List(12 - monthlyMedals.size) { false }
 
     Column(
         modifier = Modifier.fillMaxSize()
@@ -334,11 +335,16 @@ fun AnnualMedalsSection(medals: List<Boolean>) {
             modifier = Modifier.fillMaxSize()
         ) {
             itemsIndexed(months) { index, monthName ->
-                val earned = safeMedals[index]
+                val earnedCount = safeMedals[index]
+                val earnedMonthly = safeMonthlyMedals[index]
+                val monthValue = index + 1
                 Card(
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = InquiSurface),
-                    modifier = Modifier.fillMaxWidth()
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (earnedMonthly) InquiGold else Color(0xFF2A2A2A)),
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        navController.navigate("monthly_stats?year=${java.time.LocalDate.now().year}&month=$monthValue")
+                    }
                 ) {
                     Row(
                         modifier = Modifier
@@ -347,25 +353,48 @@ fun AnnualMedalsSection(medals: List<Boolean>) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = monthName,
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        if (earned) {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .background(InquiGold, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = monthName,
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            if (earnedMonthly) {
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Icon(
                                     imageVector = Icons.Default.EmojiEvents,
-                                    contentDescription = "Medalla dorada",
-                                    tint = InquiDarkBackground,
-                                    modifier = Modifier.size(16.dp)
+                                    contentDescription = "Medalla Mensual",
+                                    tint = InquiGold,
+                                    modifier = Modifier.size(14.dp)
                                 )
+                            }
+                        }
+                        
+                        if (earnedCount > 0) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "$earnedCount",
+                                    color = InquiGold,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .background(InquiGold, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.EmojiEvents,
+                                        contentDescription = "Medallas",
+                                        tint = InquiDarkBackground,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
                             }
                         } else {
                             Text(
@@ -395,7 +424,7 @@ fun AnnualStatsScreenPreview() {
                 annualLeisurePct = 0.65f,
                 annualProjectsPct = 0.58f,
                 annualActivityChartData = listOf(0.2f, 0.4f, 0.3f, 0.6f, 0.8f, 0.9f, 0.5f, 0.4f, 0.6f, 0.7f, 0.8f, 0.9f),
-                annualMedals = listOf(true, true, true, false, false, true, false, false, false, false, false, false)
+                annualMedals = listOf(4, 3, 4, 0, 0, 5, 0, 0, 0, 0, 0, 0)
             ),
             onNavigateBack = {}
         )

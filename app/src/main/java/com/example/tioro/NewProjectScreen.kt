@@ -27,17 +27,25 @@ import androidx.compose.ui.res.stringResource
 @Composable
 fun NewProjectScreen(
     navController: NavController,
-    viewModel: InquiViewModel
+    viewModel: InquiViewModel,
+    createNew: Boolean
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val isLocked = uiState.isBlockLockedForWeek
-    val objectives = uiState.currentWeekObjectives
+    
+    // Si createNew es false y hay objetivos, los cargamos. Si createNew es true, forzamos lista vacía para edición limpia.
+    val objectives = if (createNew) emptyList() else uiState.currentWeekObjectives
+    val isLocked = if (createNew) false else uiState.isBlockLockedForWeek
 
-    // Solo podemos editar el título si estamos creando el bloque (0 objetivos)
+    // Solo podemos editar el título si estamos creando el bloque
     var blockTitle by remember { 
-        mutableStateOf(objectives.firstOrNull()?.blockTitle ?: "") 
+        mutableStateOf(if (createNew) "" else objectives.firstOrNull()?.blockTitle ?: "") 
     }
+    
+    // Lista temporal para modo creación
+    val draftObjectives = remember { mutableStateListOf<String>() }
+    
     var newObjectiveText by remember { mutableStateOf("") }
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     Scaffold(
         containerColor = InquiDarkBackground,
@@ -133,51 +141,74 @@ fun NewProjectScreen(
                     
                     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(objectives) { obj ->
-                            val scale by androidx.compose.animation.core.animateFloatAsState(
-                                targetValue = if (obj.isCompleted) 1.2f else 1f,
-                                animationSpec = androidx.compose.animation.core.spring(
-                                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
-                                    stiffness = androidx.compose.animation.core.Spring.StiffnessLow
-                                )
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(InquiSurface, RoundedCornerShape(12.dp))
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
+                        if (createNew) {
+                            items(draftObjectives) { draftObj ->
                                 Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(InquiSurface, RoundedCornerShape(12.dp))
+                                        .padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Checkbox(
-                                        checked = obj.isCompleted,
-                                        onCheckedChange = { 
-                                            if (!isLocked) {
-                                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                                viewModel.toggleWorkBlockObjectiveCompletion(obj)
-                                            }
-                                        },
-                                        enabled = !isLocked,
-                                        colors = CheckboxDefaults.colors(
-                                            checkedColor = InquiGold,
-                                            uncheckedColor = InquiTextMuted,
-                                            checkmarkColor = InquiDarkBackground
-                                        ),
-                                        modifier = Modifier.scale(scale)
-                                    )
                                     Text(
-                                        text = obj.objectiveName,
+                                        text = draftObj,
                                         color = Color.White,
-                                        fontSize = 14.sp
+                                        fontSize = 14.sp,
+                                        modifier = Modifier.weight(1f).padding(start = 12.dp)
                                     )
-                                }
-                                if (!isLocked && !obj.isCompleted) {
-                                    IconButton(onClick = { viewModel.deleteWorkBlockObjective(obj) }) {
+                                    IconButton(onClick = { draftObjectives.remove(draftObj) }) {
                                         Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete), tint = InquiTextMuted)
+                                    }
+                                }
+                            }
+                        } else {
+                            items(objectives) { obj ->
+                                val scale by androidx.compose.animation.core.animateFloatAsState(
+                                    targetValue = if (obj.isCompleted) 1.2f else 1f,
+                                    animationSpec = androidx.compose.animation.core.spring(
+                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+                                        stiffness = androidx.compose.animation.core.Spring.StiffnessLow
+                                    )
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(InquiSurface, RoundedCornerShape(12.dp))
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Checkbox(
+                                            checked = obj.isCompleted,
+                                            onCheckedChange = { 
+                                                if (!isLocked) {
+                                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                                    viewModel.toggleWorkBlockObjectiveCompletion(obj)
+                                                }
+                                            },
+                                            enabled = !isLocked,
+                                            colors = CheckboxDefaults.colors(
+                                                checkedColor = InquiGold,
+                                                uncheckedColor = InquiTextMuted,
+                                                checkmarkColor = InquiDarkBackground
+                                            ),
+                                            modifier = Modifier.scale(scale)
+                                        )
+                                        Text(
+                                            text = obj.objectiveName,
+                                            color = Color.White,
+                                            fontSize = 14.sp
+                                        )
+                                    }
+                                    if (!isLocked && !obj.isCompleted) {
+                                        IconButton(onClick = { viewModel.deleteWorkBlockObjective(obj) }) {
+                                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete), tint = InquiTextMuted)
+                                        }
                                     }
                                 }
                             }
@@ -211,7 +242,11 @@ fun NewProjectScreen(
                         IconButton(
                             onClick = {
                                 if (newObjectiveText.isNotBlank() && blockTitle.isNotBlank()) {
-                                    viewModel.addWorkBlockObjective(title = blockTitle, objectiveName = newObjectiveText)
+                                    if (createNew) {
+                                        draftObjectives.add(newObjectiveText)
+                                    } else {
+                                        viewModel.addWorkBlockObjective(title = blockTitle, objectiveName = newObjectiveText, context = context)
+                                    }
                                     newObjectiveText = ""
                                 }
                             },
@@ -221,6 +256,33 @@ fun NewProjectScreen(
                             Icon(Icons.Default.Add, contentDescription = stringResource(R.string.confirm), tint = InquiDarkBackground)
                         }
                     }
+                }
+            }
+
+            if (createNew) {
+                Button(
+                    onClick = {
+                        if (blockTitle.isNotBlank() && draftObjectives.isNotEmpty()) {
+                            viewModel.createMultipleWorkBlockObjectives(blockTitle, draftObjectives, context)
+                            navController.navigate("home") {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .padding(top = 16.dp),
+                    enabled = blockTitle.isNotBlank() && draftObjectives.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(containerColor = InquiGold),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.save),
+                        color = InquiDarkBackground,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
                 }
             }
         }

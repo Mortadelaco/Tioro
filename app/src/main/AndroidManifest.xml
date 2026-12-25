@@ -3,6 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <application
         android:allowBackup="true"
@@ -15,7 +18,7 @@
         android:localeConfig="@xml/locales_config"
         android:theme="@style/Theme.Tioro">
         <activity
-            android:name=".MainActivity"
+            android:name="com.example.tioro.MainActivity"
             android:exported="true"
             android:label="@string/app_name"
             android:theme="@style/Theme.Tioro"
@@ -28,7 +31,7 @@
         </activity>
 
         <receiver
-            android:name=".TioroWidgetProvider"
+            android:name="com.example.tioro.TioroWidgetProvider"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -39,7 +42,7 @@
         </receiver>
 
         <receiver
-            android:name=".TioroStreakWidgetProvider"
+            android:name="com.example.tioro.TioroStreakWidgetProvider"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -47,6 +50,14 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/tioro_streak_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="com.example.tioro.TioroAlarmReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
         </receiver>
     </application>
 

@@ -52,9 +52,10 @@ fun InquiHomeScreen(
     viewModel: InquiViewModel,
     onNavigateToRegister: (String) -> Unit,
     onNavigateToDailyList: () -> Unit,
-    onNavigateToNewProject: () -> Unit
+    onNavigateToNewProject: (Boolean) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     InquiHomeScreenContent(
         navController = navController,
@@ -65,8 +66,12 @@ fun InquiHomeScreen(
         onDeleteLog = { log -> viewModel.deleteLog(log) },
         onEditLog = { logId, newName -> viewModel.updateLogName(logId, newName) },
         onExpandList = onNavigateToDailyList,
-        onNavigateToWorkBlock = onNavigateToNewProject, // Using this route for the block screen
+        onNavigateToWorkBlock = { onNavigateToNewProject(false) },
         onToggleObjectiveComplete = { obj -> viewModel.toggleWorkBlockObjectiveCompletion(obj) },
+        onCloseWorkBlock = { 
+            viewModel.closeCurrentWorkBlock(context)
+            onNavigateToNewProject(true)
+        },
         onSaveUserName = { newName -> viewModel.saveUserName(newName) },
         onGetRecordsInRange = { start, end -> viewModel.getRecordsInRange(start, end) },
         onDismissMondayRecap = { viewModel.dismissMondayRecap() }
@@ -86,6 +91,7 @@ fun InquiHomeScreenContent(
     onExpandList: () -> Unit,
     onNavigateToWorkBlock: () -> Unit,
     onToggleObjectiveComplete: (com.example.tioro.data.local.WorkBlockObjective) -> Unit,
+    onCloseWorkBlock: () -> Unit,
     onSaveUserName: (String) -> Unit,
     onGetRecordsInRange: suspend (String, String) -> List<com.example.tioro.data.local.DailyRecord> = { _, _ -> emptyList() },
     onDismissMondayRecap: () -> Unit = {}
@@ -149,7 +155,11 @@ fun InquiHomeScreenContent(
                 TopSection(
                     score = uiState.dailyScore,
                     streak = uiState.currentStreak,
-                    onStreakClick = { showStreakSheet = true }
+                    onStreakClick = { showStreakSheet = true },
+                    onWeeklyClick = { navController?.navigate("weekly_stats") },
+                    onMonthlyClick = { navController?.navigate("monthly_stats") },
+                    weeklyAvg = uiState.weeklyAverage,
+                    monthlyAvg = uiState.monthlyAverage
                 )
                 GreetingSection(
                     userName = uiState.userName ?: "Tioro User",
@@ -183,7 +193,8 @@ fun InquiHomeScreenContent(
                 WorkBlockSection(
                     uiState = uiState,
                     onNavigateToWorkBlock = onNavigateToWorkBlock,
-                    onToggleObjectiveComplete = onToggleObjectiveComplete
+                    onToggleObjectiveComplete = onToggleObjectiveComplete,
+                    onCloseWorkBlock = onCloseWorkBlock
                 )
             }
             
@@ -333,53 +344,97 @@ fun InquiHomeScreenContent(
 }
 
 @Composable
-fun TopSection(score: Float, streak: Int, onStreakClick: () -> Unit) {
+fun TopSection(score: Float, streak: Int, onStreakClick: () -> Unit, onWeeklyClick: () -> Unit, onMonthlyClick: () -> Unit, weeklyAvg: Float, monthlyAvg: Float) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Badge de estadísticas recientes
-        Surface(
-            color = InquiSurface,
-            shape = RoundedCornerShape(50),
-            modifier = Modifier.padding(top = 8.dp)
+        // Indicadores Compactos (Nota diaria, Media Semanal, Media Mensual)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Surface(
+                color = InquiSurface,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.padding(top = 8.dp)
             ) {
-                // Punto en lugar de estrella para imitar el Figma
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(InquiGold)
-                )
-                Text(
-                    text = stringResource(R.string.score_today, String.format(Locale.getDefault(), "%.1f", score)),
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(InquiGold)
+                    )
+                    Text(
+                        text = "Hoy: ${String.format(Locale.getDefault(), "%.1f", score)}",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            Surface(
+                color = InquiSurface,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .clickable { onWeeklyClick() }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Sem: ${weeklyAvg.toInt()}%",
+                        color = InquiTextMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            Surface(
+                color = InquiSurface,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .clickable { onMonthlyClick() }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Mes: ${monthlyAvg.toInt()}%",
+                        color = InquiTextMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
         }
 
-        // Contador de Racha a la derecha
+        // Contador de Racha
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
                 .clip(RoundedCornerShape(12.dp))
                 .clickable { onStreakClick() }
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .padding(horizontal = 4.dp, vertical = 6.dp)
         ) {
-            FlameIcon(modifier = Modifier.size(24.dp))
+            FlameIcon(modifier = Modifier.size(20.dp))
             Text(
                 text = "$streak",
                 color = InquiGold,
-                fontSize = 16.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -657,7 +712,8 @@ fun ActivityLogItem(
 fun WorkBlockSection(
     uiState: InquiUiState,
     onNavigateToWorkBlock: () -> Unit,
-    onToggleObjectiveComplete: (com.example.tioro.data.local.WorkBlockObjective) -> Unit
+    onToggleObjectiveComplete: (com.example.tioro.data.local.WorkBlockObjective) -> Unit,
+    onCloseWorkBlock: () -> Unit
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -738,6 +794,19 @@ fun WorkBlockSection(
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.padding(top = 8.dp)
                     )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(
+                        onClick = onCloseWorkBlock,
+                        colors = ButtonDefaults.buttonColors(containerColor = InquiGold),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = stringResource(R.string.work_block_new_button),
+                            color = InquiDarkBackground,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         } else {
@@ -921,7 +990,7 @@ fun InquiBottomNavigationBar(navController: NavController? = null) {
     val currentRoute = navBackStackEntry?.destination?.route
 
     val isHome = currentRoute == "home"
-    val isStats = currentRoute in listOf("weekly_stats", "monthly_stats", "yearly_stats")
+    val isStats = currentRoute == "weekly_stats" || currentRoute == "yearly_stats" || currentRoute?.startsWith("monthly_stats") == true
     val isSettings = currentRoute == "settings"
 
     // Para lograr el diseño de píldora flotante (como en el mockup),
@@ -949,13 +1018,11 @@ fun InquiBottomNavigationBar(navController: NavController? = null) {
             IconButton(
                 onClick = {
                     navController?.navigate("weekly_stats") {
-                        navController.graph.findStartDestination().id.let { startId ->
-                            popUpTo(startId) {
-                                saveState = true
-                            }
+                        popUpTo("home") {
+                            saveState = false
                         }
                         launchSingleTop = true
-                        restoreState = true
+                        restoreState = false
                     }
                 }
             ) {
@@ -1140,11 +1207,11 @@ fun StreakBottomSheet(
                 }
             }
 
-            // 4. Calendario de Racha Interactivo
+            // 4. Calendario de Racha Interactivo (Barrido)
             Column(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                val currentLocale = Locale.getDefault()
+                val currentLocale = java.util.Locale.getDefault()
                 val monthNameFormatter = java.time.format.DateTimeFormatter.ofPattern(
                     if (currentLocale.language == "es") "MMMM 'de' yyyy" else "MMMM yyyy",
                     currentLocale
@@ -1170,17 +1237,20 @@ fun StreakBottomSheet(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    IconButton(onClick = { selectedYearMonth = selectedYearMonth.plusMonths(1) }) {
+                    IconButton(
+                        onClick = { selectedYearMonth = selectedYearMonth.plusMonths(1) },
+                        enabled = selectedYearMonth.isBefore(java.time.YearMonth.now())
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = stringResource(R.string.continue_text),
-                            tint = InquiGold
+                            tint = if (selectedYearMonth.isBefore(java.time.YearMonth.now())) InquiGold else Color(0xFF2A2A2A)
                         )
                     }
                 }
 
                 // Grid de iniciales de días de la semana
-                val dayHeaders = listOf("L", "Ma", "Mi", "J", "V", "S", "D")
+                val dayHeaders = listOf("L", "M", "X", "J", "V", "S", "D")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -1200,79 +1270,80 @@ fun StreakBottomSheet(
                     }
                 }
 
-                // Render del mes en filas de 7 días
+                // Render del mes en filas de 7 días continuas
                 val firstDayOfWeekVal = selectedYearMonth.atDay(1).dayOfWeek.value // 1 (Mon) .. 7 (Sun)
                 val emptyLeadingSlots = firstDayOfWeekVal - 1
                 val daysInMonth = selectedYearMonth.lengthOfMonth()
                 val totalCells = emptyLeadingSlots + daysInMonth
                 val totalRows = (totalCells + 6) / 7
 
-                val todayStr = java.time.LocalDate.now().toString()
+                val todayDate = java.time.LocalDate.now()
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val passedDates = monthRecords.filter { it.dailyScore >= 50f }.map { java.time.LocalDate.parse(it.date) }.toSet()
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (rowIndex in 0 until totalRows) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            for (colIndex in 0..6) {
+                            val cellsInRow = (0..6).map { colIndex ->
                                 val cellIndex = rowIndex * 7 + colIndex
                                 val dayNum = cellIndex - emptyLeadingSlots + 1
+                                if (dayNum in 1..daysInMonth) selectedYearMonth.atDay(dayNum) else null
+                            }
+                            
+                            val isRowAllPassed = cellsInRow.all { it != null && passedDates.contains(it) }
 
+                            cellsInRow.forEachIndexed { colIndex, dateObj ->
                                 Box(
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f).height(40.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    if (dayNum in 1..daysInMonth) {
-                                        val dateStr = selectedYearMonth.atDay(dayNum).toString()
-                                        val record = monthRecords.find { it.date == dateStr }
-                                        val isApproved = record != null && record.dailyScore >= 50f
-                                        val isToday = dateStr == todayStr
+                                    if (dateObj != null) {
+                                        val dayNum = dateObj.dayOfMonth
+                                        val isPassed = passedDates.contains(dateObj)
+                                        val isToday = dateObj == todayDate
+
+                                        val prevPassed = colIndex > 0 && cellsInRow[colIndex - 1]?.let { passedDates.contains(it) } == true
+                                        val nextPassed = colIndex < 6 && cellsInRow[colIndex + 1]?.let { passedDates.contains(it) } == true
+
+                                        val shape = if (isPassed) {
+                                            when {
+                                                !prevPassed && !nextPassed -> CircleShape
+                                                !prevPassed && nextPassed -> RoundedCornerShape(topStartPercent = 50, bottomStartPercent = 50)
+                                                prevPassed && nextPassed -> androidx.compose.ui.graphics.RectangleShape
+                                                else -> RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50)
+                                            }
+                                        } else {
+                                            CircleShape
+                                        }
+
+                                        val bgModifier = if (isPassed) {
+                                            Modifier.fillMaxSize().background(
+                                                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                    colors = if (isRowAllPassed) listOf(Color(0xFFFFDF99), Color(0xFFE5C07B)) 
+                                                             else listOf(Color(0xFFF2D08B), Color(0xFFC88A1E))
+                                                ),
+                                                shape = shape
+                                            )
+                                        } else if (isToday && !isPassed) {
+                                            Modifier.size(36.dp).border(2.dp, InquiGold, CircleShape)
+                                        } else {
+                                            Modifier.size(36.dp).background(Color.Transparent)
+                                        }
 
                                         Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(CircleShape)
-                                                .then(
-                                                    if (isApproved) {
-                                                        Modifier.background(InquiGold)
-                                                    } else if (isToday) {
-                                                        Modifier.border(2.dp, InquiGold, CircleShape)
-                                                    } else {
-                                                        Modifier
-                                                    }
-                                                ),
+                                            modifier = bgModifier,
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            if (isApproved) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.Center
-                                                ) {
-                                                    Text(
-                                                        text = "$dayNum",
-                                                        color = InquiDarkBackground,
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                    Icon(
-                                                        imageVector = Icons.Default.Check,
-                                                        contentDescription = null,
-                                                        tint = InquiDarkBackground,
-                                                        modifier = Modifier.size(10.dp)
-                                                    )
-                                                }
-                                            } else {
-                                                Text(
-                                                    text = "$dayNum",
-                                                    color = if (isToday) Color.White else Color(0xFF666666),
-                                                    fontSize = 12.sp,
-                                                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal
-                                                )
-                                            }
+                                            Text(
+                                                text = "$dayNum",
+                                                color = if (isPassed) Color(0xFF121212) else if (isToday) Color.White else Color(0xFF555555),
+                                                fontSize = 13.sp,
+                                                fontWeight = if (isPassed || isToday) FontWeight.Bold else FontWeight.Normal
+                                            )
                                         }
-                                    } else {
-                                        Spacer(modifier = Modifier.size(36.dp))
                                     }
                                 }
                             }
@@ -1403,6 +1474,7 @@ fun InquiHomeScreenPreview() {
             onExpandList = {},
             onNavigateToWorkBlock = {},
             onToggleObjectiveComplete = {},
+            onCloseWorkBlock = {},
             onSaveUserName = {}
         )
     }

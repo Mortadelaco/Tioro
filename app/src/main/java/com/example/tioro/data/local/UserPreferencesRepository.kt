@@ -61,4 +61,16 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             preferences[HAS_COMPLETED_TUTORIAL_KEY] = completed
         }
     }
+    
+    private val LAST_WORK_BLOCK_CLOSED_KEY = androidx.datastore.preferences.core.longPreferencesKey("last_work_block_closed")
+
+    val lastWorkBlockClosedFlow: Flow<Long> = dataStore.data.map { preferences ->
+        preferences[LAST_WORK_BLOCK_CLOSED_KEY] ?: 0L
+    }
+
+    suspend fun saveLastWorkBlockClosed(timeMillis: Long) {
+        dataStore.edit { preferences ->
+            preferences[LAST_WORK_BLOCK_CLOSED_KEY] = timeMillis
+        }
+    }
 }

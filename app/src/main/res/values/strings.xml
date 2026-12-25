@@ -32,9 +32,10 @@
     <string name="edit_activity_title">Edit Activity</string>
     <string name="section_work_block">WORK BLOCK</string>
     <string name="work_block_register_title">Register Work Block</string>
-    <string name="work_block_register_sub">Define your major weekly goals (accounts for 30%% of your weekly average)</string>
-    <string name="work_block_completed_title">Weekly Block Completed! (100%%)</string>
-    <string name="work_block_completed_sub">You’ve secured 30%% for this week. The next block unlocks on Monday.</string>
+    <string name="work_block_register_sub">Define your major weekly goals (accounts for 30% of your weekly average)</string>
+    <string name="work_block_completed_title">Block Completed! (100%)</string>
+    <string name="work_block_completed_sub">You’ve secured the 30% weekly bonus. You can start a new block whenever you want.</string>
+    <string name="work_block_new_button">+ New Work Block</string>
     <string name="work_block_current_title">Current Block</string>
     <string name="work_block_progress_text">%1$d of %2$d goals (%3$d%%)</string>
 
@@ -60,7 +61,7 @@
 
     <!-- Work Block Screen -->
     <string name="work_block_screen_title">Work Block</string>
-    <string name="work_block_locked_banner">Weekly Block 100%% completed. No modifications allowed until next Monday.</string>
+    <string name="work_block_locked_banner">Block completed at 100%. Its tasks are saved in your weekly stats.</string>
     <string name="label_block_title">BLOCK TITLE</string>
     <string name="placeholder_block_title">e.g. MVP Development</string>
     <string name="label_objectives">GOALS</string>
@@ -133,7 +134,7 @@
     <string name="recap_medal_earned">🏆 Weekly medal earned!</string>
     <string name="recap_medal_missed">Week closed without medal</string>
     <string name="recap_carried_over">%d pending goals from the Work Block were carried over to this new week.</string>
-    <string name="recap_block_100">You 100%% completed all goals in your previous Work Block!</string>
+    <string name="recap_block_100">You 100% completed all goals in your previous Work Block!</string>
     <string name="btn_start_new_week">Start new week</string>
 
     <!-- Confirmation Screen -->
@@ -144,24 +145,26 @@
     <!-- Notifications Workers -->
     <string name="notif_channel_name">Tioro Reminders</string>
     <string name="notif_channel_desc">Notifications to remind you to log your activities</string>
-    <string name="notif_blanco_9_title">Another day improvising? 👀</string>
-    <string name="notif_blanco_9_sub">Open Tioro and log what you plan to do today before the morning slips away.</string>
-    <string name="notif_blanco_12_title">Midday and your list is still blank... 🤨</string>
-    <string name="notif_blanco_12_sub">Don’t make me start counting wasted hours. Log your activities.</string>
-    <string name="notif_blanco_15_title">Post-lunch without a plan? 🛋️</string>
-    <string name="notif_blanco_15_sub">Remember to log today’s activities. Your weekly average is watching.</string>
-    <string name="notif_blanco_18_title">Last call of the afternoon ⏳</string>
-    <string name="notif_blanco_18_sub">You can still save the day, but if you log nothing, zero spares no one.</string>
+    <string name="notif_blanco_9_title">Today can be a great day</string>
+    <string name="notif_blanco_9_sub">Take advantage while it\'s still early and organize your day now!</string>
+    <string name="notif_blanco_12_title">Today can be a great day</string>
+    <string name="notif_blanco_12_sub">Take advantage while it\'s still early and organize your day now!</string>
+    <string name="notif_blanco_15_title">Today can be a great day</string>
+    <string name="notif_blanco_15_sub">Take advantage while it\'s still early and organize your day now!</string>
+    <string name="notif_blanco_18_title">Today can be a great day</string>
+    <string name="notif_blanco_18_sub">Take advantage while it\'s still early and organize your day now!</string>
     <string name="notif_blanco_default_title">Remember to log your tasks</string>
     <string name="notif_blanco_default_sub">Open Inqui and catch up.</string>
-    <string name="notif_cierre_23_title">The day is fading... 🔥</string>
-    <string name="notif_cierre_23_sub">One hour left until midnight. Finish updating your activities or say goodbye to your score.</string>
-    <string name="notif_cierre_2345_title">15 minutes until midnight 🚨</string>
-    <string name="notif_cierre_2345_sub">Last warning before sleep: close today’s activities or tomorrow you’ll owe explanations.</string>
+    <string name="notif_cierre_23_title">The day is almost over...</string>
+    <string name="notif_cierre_23_sub">There\'s little time left today, remember to open Tioro before going to bed</string>
+    <string name="notif_cierre_2345_title">The day is almost over...</string>
+    <string name="notif_cierre_2345_sub">There\'s little time left today, remember to open Tioro before going to bed</string>
     <string name="notif_domingo_title">It’s Sunday and your Work Block is staring at you 👀</string>
-    <string name="notif_domingo_sub">You have until midnight to update your weekly goals (remember: worth 30%% of your week).</string>
-    <string name="notif_followup_title">How is that going, or were they just for decoration? 👀</string>
-    <string name="notif_followup_sub">It’s been 5 hours since your last log. Jump in and check off what you’ve done.</string>
+    <string name="notif_domingo_sub">You have until midnight to update your weekly goals (remember: worth 30% of your week).</string>
+    <string name="notif_followup_title">You still have time to get 100% out of your day</string>
+    <string name="notif_followup_sub">You still have pending activities for today! Stay on track</string>
+    <string name="notif_work_block_10h_title">What\'s your next goal?</string>
+    <string name="notif_work_block_10h_sub">It\'s been 10 hours since you closed your last Work Block. Register a new one and keep your momentum going.</string>
 
     <!-- Desktop Widget -->
     <string name="widget_score_text_format">Today Score: %s</string>
@@ -187,8 +190,12 @@
     <string name="tutorial_body_2">Log daily tasks or leisure as Activity, and save Activity+ for what takes real effort or priority. Balance both to pass your day.</string>
 
     <string name="tutorial_title_3">Real consistency, week by week</string>
-    <string name="tutorial_body_3">Set your key goals in the Work Block (worth 30%% of your weekly score) and score above 50%% daily to keep your streak alive.</string>
+    <string name="tutorial_body_3">Set your key goals in the Work Block (worth 30% of your weekly score) and score above 50% daily to keep your streak alive.</string>
 
-    <string name="tutorial_title_4">Flexible, 100%% yours and completely free</string>
+    <string name="tutorial_title_4">Flexible, 100% yours and completely free</string>
     <string name="tutorial_body_4">Forgot to log yesterday? Use Backup to travel back and update any day. Everything stays strictly on your device: no accounts, no cloud, and completely free.</string>
+
+    <!-- Monthly Medal -->
+    <string name="monthly_medal_earned">Month medal</string>
+    <string name="monthly_medal_locked">Locked</string>
 </resources>

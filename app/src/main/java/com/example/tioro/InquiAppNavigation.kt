@@ -94,8 +94,8 @@ fun InquiAppNavigation(viewModel: InquiViewModel) {
                 onNavigateToDailyList = {
                     navController.navigate("full_daily_list")
                 },
-                onNavigateToNewProject = {
-                    navController.navigate("new_project")
+                onNavigateToNewProject = { createNew ->
+                    navController.navigate("new_project?createNew=$createNew")
                 }
             )
         }
@@ -131,22 +131,27 @@ fun InquiAppNavigation(viewModel: InquiViewModel) {
         }
         
         composable(
-            "new_project",
+            "new_project?createNew={createNew}",
+            arguments = listOf(navArgument("createNew") { type = NavType.BoolType; defaultValue = false }),
             enterTransition = { slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(250)) + fadeIn(tween(200)) },
             exitTransition = { fadeOut(tween(250)) },
             popEnterTransition = { fadeIn(tween(250)) },
             popExitTransition = { slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(250)) + fadeOut(tween(200)) }
-        ) {
+        ) { backStackEntry ->
+            val createNew = backStackEntry.arguments?.getBoolean("createNew") ?: false
             NewProjectScreen(
                 navController = navController,
-                viewModel = viewModel
+                viewModel = viewModel,
+                createNew = createNew
             )
         }
 
         composable(
             "weekly_stats",
-            enterTransition = { EnterTransition.None },
-            exitTransition = { ExitTransition.None }
+            enterTransition = { slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(250)) + fadeIn(tween(200)) },
+            exitTransition = { fadeOut(tween(250)) },
+            popEnterTransition = { fadeIn(tween(250)) },
+            popExitTransition = { slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(250)) + fadeOut(tween(200)) }
         ) {
             WeeklyStatsScreen(
                 navController = navController,
@@ -155,15 +160,24 @@ fun InquiAppNavigation(viewModel: InquiViewModel) {
         }
 
         composable(
-            "monthly_stats",
+            route = "monthly_stats?year={year}&month={month}",
+            arguments = listOf(
+                navArgument("year") { type = NavType.IntType; defaultValue = -1 },
+                navArgument("month") { type = NavType.IntType; defaultValue = -1 }
+            ),
             enterTransition = { slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(250)) + fadeIn(tween(200)) },
             exitTransition = { fadeOut(tween(250)) },
             popEnterTransition = { fadeIn(tween(250)) },
             popExitTransition = { slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(250)) + fadeOut(tween(200)) }
-        ) {
+        ) { backStackEntry ->
+            val year = backStackEntry.arguments?.getInt("year").takeIf { it != -1 } ?: java.time.LocalDate.now().year
+            val month = backStackEntry.arguments?.getInt("month").takeIf { it != -1 } ?: java.time.LocalDate.now().monthValue
+
             MonthlyStatsScreen(
                 navController = navController,
-                viewModel = viewModel
+                viewModel = viewModel,
+                selectedYear = year,
+                selectedMonth = month
             )
         }
 

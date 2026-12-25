@@ -49,7 +49,7 @@ interface DailyRecordDao {
 
     // --- Activity Templates ---
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertTemplate(template: ActivityTemplate)
+    suspend fun insertTemplate(template: ActivityTemplate): Long
 
     @Query("SELECT * FROM activity_templates")
     fun getAllTemplates(): Flow<List<ActivityTemplate>>
@@ -165,10 +165,10 @@ interface DailyRecordDao {
     suspend fun getLogsByDateSnapshot(date: String): List<ActivityLog>
 
     // --- WorkBlockObjective Queries ---
-    @Query("SELECT * FROM work_block_objectives WHERE weekStartDate = :weekStart ORDER BY id ASC")
+    @Query("SELECT * FROM work_block_objectives WHERE weekStartDate = :weekStart AND isClosed = 0 ORDER BY id ASC")
     fun getObjectivesForWeek(weekStart: String): Flow<List<WorkBlockObjective>>
 
-    @Query("SELECT * FROM work_block_objectives WHERE weekStartDate = :weekStart ORDER BY id ASC")
+    @Query("SELECT * FROM work_block_objectives WHERE weekStartDate = :weekStart AND isClosed = 0 ORDER BY id ASC")
     suspend fun getObjectivesForWeekSnapshot(weekStart: String): List<WorkBlockObjective>
 
     @Query("SELECT * FROM work_block_objectives WHERE date(weekStartDate) >= date(:start) AND date(weekStartDate) <= date(:end)")
@@ -182,6 +182,9 @@ interface DailyRecordDao {
 
     @Query("UPDATE work_block_objectives SET isCompleted = :completed, completedDate = :completedDate WHERE id = :id")
     suspend fun updateObjectiveCompletion(id: Int, completed: Boolean, completedDate: String?)
+
+    @Query("UPDATE work_block_objectives SET isClosed = 1 WHERE weekStartDate = :weekStart AND isClosed = 0")
+    suspend fun closeActiveBlockForWeek(weekStart: String)
 
     @Query("DELETE FROM work_block_objectives WHERE id = :id")
     suspend fun deleteObjectiveById(id: Int)

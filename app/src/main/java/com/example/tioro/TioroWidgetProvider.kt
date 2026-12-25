@@ -51,7 +51,10 @@ class TioroWidgetProvider : AppWidgetProvider() {
                     if (r != null && r.dailyScore >= 50.0f) {
                         streak++
                     } else {
-                        if (offset != 0) break
+                        if (offset != 0) {
+                            val allBefore = dao.getRecordsInRangeSnapshot("2000-01-01", dateToCheck)
+                            if (allBefore.isEmpty()) break
+                        }
                     }
                     offset++
                 }

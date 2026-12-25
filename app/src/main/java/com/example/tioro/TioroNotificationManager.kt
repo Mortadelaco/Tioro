@@ -11,6 +11,10 @@ import androidx.core.app.NotificationCompat
 import androidx.work.*
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
+import com.example.tioro.data.local.UserPreferencesRepository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import com.example.tioro.data.local.dataStore
 
 object TioroNotificationManager {
     const val CHANNEL_ID = "tioro_reminders"
@@ -30,7 +34,7 @@ object TioroNotificationManager {
         }
     }
     
-    fun showNotification(context: Context, title: String, content: String) {
+    fun showNotification(context: Context, title: String, content: String, notificationId: Int = 2000) {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         }
@@ -39,7 +43,7 @@ object TioroNotificationManager {
         )
         
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info) // TODO: Cambiar por icono de la app si tienes uno
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title)
             .setContentText(content)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -47,10 +51,9 @@ object TioroNotificationManager {
             .setAutoCancel(true)
             
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(System.currentTimeMillis().toInt(), builder.build())
+        notificationManager.notify(notificationId, builder.build())
     }
     
-    // Calcula retraso hasta próxima hora fijada. Si ya pasó hoy, calcula para mañana.
     private fun getDelayToNextFranja(hour: Int, minute: Int): Long {
         val now = Calendar.getInstance()
         val target = Calendar.getInstance().apply {
@@ -61,21 +64,6 @@ object TioroNotificationManager {
         
         if (target.before(now)) {
             target.add(Calendar.DAY_OF_YEAR, 1)
-        }
-        return target.timeInMillis - now.timeInMillis
-    }
-    
-    private fun getDelayToNextSunday18h(): Long {
-        val now = Calendar.getInstance()
-        val target = Calendar.getInstance().apply {
-            set(Calendar.DAY_OF_WEEK, Calendar.SUNDAY)
-            set(Calendar.HOUR_OF_DAY, 18)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-        }
-        
-        if (target.before(now)) {
-            target.add(Calendar.WEEK_OF_YEAR, 1)
         }
         return target.timeInMillis - now.timeInMillis
     }
@@ -96,49 +84,71 @@ object TioroNotificationManager {
     }
     
     fun scheduleAllDailyReminders(context: Context) {
-        val workManager = WorkManager.getInstance(context)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
         
-        fun scheduleFixedFranja(tag: String, hour: Int, minute: Int, mode: String) {
-            val delay = getDelayToNextFranja(hour, minute)
-            val inputData = workDataOf("MODE" to mode, "HOUR" to hour)
-            val request = OneTimeWorkRequestBuilder<com.example.tioro.TioroNotificationWorker>()
-                .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                .setInputData(inputData)
-                .addTag(tag)
-                .build()
-                
-            workManager.enqueueUniqueWork(tag, ExistingWorkPolicy.KEEP, request)
+        // Cancel legacy WorkManager fixed notifications to prevent duplicates
+        val workManager = WorkManager.getInstance(context)
+        listOf("BLANCO_0900", "BLANCO_1230", "BLANCO_1530", "BLANCO_1830", "CIERRE_2300", "CIERRE_2345", "DOMINGO_1800", "WIDGET_DISCOVERY_1600").forEach {
+            workManager.cancelUniqueWork(it)
         }
         
-        // Modo Día en Blanco
-        scheduleFixedFranja("BLANCO_0900", 9, 0, "BLANCO")
-        scheduleFixedFranja("BLANCO_1230", 12, 30, "BLANCO")
-        scheduleFixedFranja("BLANCO_1530", 15, 30, "BLANCO")
-        scheduleFixedFranja("BLANCO_1830", 18, 30, "BLANCO")
+        fun scheduleFixedFranja(tag: String, hour: Int, minute: Int, mode: String, reqCode: Int) {
+            val delay = getDelayToNextFranja(hour, minute)
+            val triggerTime = System.currentTimeMillis() + delay
+            
+            val intent = Intent(context, TioroAlarmReceiver::class.java).apply {
+                putExtra("MODE", mode)
+                putExtra("HOUR", hour)
+                putExtra("TAG", tag)
+                putExtra("TRIGGER_TIME", triggerTime.toString())
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context, reqCode, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (alarmManager.canScheduleExactAlarms()) {
+                        alarmManager.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+                    } else {
+                        alarmManager.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+                    }
+                } else {
+                    alarmManager.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+                }
+            } catch (e: SecurityException) {
+                alarmManager.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+            }
+        }
         
-        // Modo Cierre Nocturno
-        scheduleFixedFranja("CIERRE_2300", 23, 0, "CIERRE")
-        scheduleFixedFranja("CIERRE_2345", 23, 45, "CIERRE")
-        
-        // Modo Domingo de Bloque
-        val delaySunday = getDelayToNextSunday18h()
-        val sundayData = workDataOf("MODE" to "DOMINGO")
-        val sundayRequest = OneTimeWorkRequestBuilder<com.example.tioro.TioroNotificationWorker>()
-            .setInitialDelay(delaySunday, TimeUnit.MILLISECONDS)
-            .setInputData(sundayData)
-            .addTag("DOMINGO_1800")
-            .build()
-        workManager.enqueueUniqueWork("DOMINGO_1800", ExistingWorkPolicy.KEEP, sundayRequest)
+        scheduleFixedFranja("BLANCO_0900", 9, 0, "BLANCO", 1001)
+        scheduleFixedFranja("BLANCO_1230", 12, 30, "BLANCO", 1002)
+        scheduleFixedFranja("BLANCO_1530", 15, 30, "BLANCO", 1003)
+        scheduleFixedFranja("BLANCO_1830", 18, 30, "BLANCO", 1004)
+        scheduleFixedFranja("CIERRE_2300", 23, 0, "CIERRE", 1005)
+        scheduleFixedFranja("CIERRE_2345", 23, 45, "CIERRE", 1006)
 
-        // Modo Descubrimiento de Widgets (Martes 16:00)
         val delayTuesday = getDelayToNextTuesday16h()
-        val tuesdayData = workDataOf("MODE" to "WIDGET_DISCOVERY")
-        val tuesdayRequest = OneTimeWorkRequestBuilder<com.example.tioro.TioroNotificationWorker>()
-            .setInitialDelay(delayTuesday, TimeUnit.MILLISECONDS)
-            .setInputData(tuesdayData)
-            .addTag("WIDGET_DISCOVERY_1600")
-            .build()
-        workManager.enqueueUniqueWork("WIDGET_DISCOVERY_1600", ExistingWorkPolicy.KEEP, tuesdayRequest)
+        val tuesdayIntent = Intent(context, TioroAlarmReceiver::class.java).apply {
+            putExtra("MODE", "WIDGET_DISCOVERY")
+            putExtra("HOUR", 16)
+            putExtra("TAG", "WIDGET_DISCOVERY_1600")
+        }
+        val tuesdayPendingIntent = PendingIntent.getBroadcast(
+            context, 1007, tuesdayIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val triggerTimeTuesday = System.currentTimeMillis() + delayTuesday
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, triggerTimeTuesday, tuesdayPendingIntent)
+            } else {
+                alarmManager.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, triggerTimeTuesday, tuesdayPendingIntent)
+            }
+        } catch (e: Exception) {
+            alarmManager.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, triggerTimeTuesday, tuesdayPendingIntent)
+        }
     }
     
     fun scheduleFollowUpReminder(context: Context) {
@@ -150,5 +160,49 @@ object TioroNotificationManager {
             .build()
             
         WorkManager.getInstance(context).enqueueUniqueWork("FOLLOW_UP", ExistingWorkPolicy.REPLACE, request)
+    }
+    fun scheduleWorkBlock10h(context: Context) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+        val intent = Intent(context, TioroAlarmReceiver::class.java).apply {
+            putExtra("MODE", "WORK_BLOCK_10H")
+            putExtra("TAG", "WORK_BLOCK_10H")
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context, 1008, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val triggerTime = System.currentTimeMillis() + 10 * 60 * 60 * 1000L
+        
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+            } else {
+                alarmManager.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+            }
+        } catch (e: Exception) {
+            alarmManager.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+        }
+    }
+    
+    fun cancelWorkBlock10h(context: Context) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+        val intent = Intent(context, TioroAlarmReceiver::class.java).apply {
+            putExtra("MODE", "WORK_BLOCK_10H")
+            putExtra("TAG", "WORK_BLOCK_10H")
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context, 1008, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(pendingIntent)
+    }
+
+    fun rescheduleWorkBlock10hIfActive(context: Context) {
+        val workManager = WorkManager.getInstance(context)
+        val request = OneTimeWorkRequestBuilder<com.example.tioro.TioroNotificationWorker>()
+            .setInputData(workDataOf("MODE" to "CHECK_RESCHEDULE_10H"))
+            .addTag("CHECK_RESCHEDULE_10H")
+            .build()
+        workManager.enqueueUniqueWork("CHECK_RESCHEDULE_10H", ExistingWorkPolicy.REPLACE, request)
     }
 }
